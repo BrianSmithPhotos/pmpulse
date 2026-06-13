@@ -36,7 +36,7 @@ A working MVP of the frontend has been built and is already in frontend. This is
 
 - Accent Cyan: `#20d6d3` - accent lines, highlights
 - Orange Primary: `#d68220` - links, key sections
-- PSalmon Secondary: `#d6755f` - submit buttons, important actions
+- Salmon Secondary: `#d6755f` - submit buttons, important actions
 - Dark Teal: `#385756` - main headings
 - Brown Text: `#574938` - supporting text, labels
 

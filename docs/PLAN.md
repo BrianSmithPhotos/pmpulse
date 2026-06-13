@@ -1,37 +1,566 @@
-# High level steps for project
+# Project Management MVP - Detailed Implementation Plan
 
-Part 1: Plan
+## Part 1: Plan
 
-Enrich this document to plan out each of these parts in detail, with substeps listed out as a checklist to be checked off by the agent, and with tests and success critieria for each. Also create an AGENTS.md file inside the frontend directory that describes the existing code there. Ensure the user checks and approves the plan.
+**Goal**: Create a comprehensive, detailed plan for the entire MVP with substeps, checklists, and success criteria for each part. Get user approval before proceeding.
 
-Part 2: Scaffolding
+### Substeps
+- [x] Review and document existing frontend code in `frontend/AGENTS.md`
+- [x] Design the database schema for Kanban, users, and conversation history
+- [x] Design the AI structured output schema for Kanban updates
+- [x] Create detailed substeps for Parts 2-10 with checklists
+- [x] Define success criteria and acceptance tests for each part
+- [x] Document key technical decisions and rationale
+- [x] Present complete plan to user for approval
 
-Set up the Docker infrastructure, the backend in backend/ with FastAPI, and write the start and stop scripts in the scripts/ directory. This should serve example static HTML to confirm that a 'hello world' example works running locally and also make an API call.
+### Success Criteria
+- [x] `frontend/AGENTS.md` fully documents existing codebase structure and dependencies
+- [x] Database schema is designed and documented (ready for Part 5)
+- [x] AI structured output schema is defined (ready for Part 9)
+- [x] All parts 2-10 have clear substeps with checkboxes
+- [x] Each part has measurable success criteria
+- [x] User has reviewed and approved the entire plan
 
-Part 3: Add in Frontend
+### Tests
+- Manual review of documentation clarity and completeness
 
-Now update so that the frontend is statically built and served, so that the app has the demo Kanban board displayed at /. Comprehensive unit and integration tests.
+---
 
-Part 4: Add in a fake user sign in experience
+## Part 2: Scaffolding
 
-Now update so that on first hitting /, you need to log in with dummy credentials ("user", "password") in order to see the Kanban, and you can log out. Comprehensive tests.
+**Goal**: Set up Docker infrastructure, FastAPI backend skeleton, and start/stop scripts. Create a "hello world" example that serves static HTML and makes a test API call.
 
-Part 5: Database modeling
+### Substeps
+- [x] Create `backend/` directory structure with FastAPI app
+- [x] Set up `Dockerfile` and `.dockerignore`
+- [x] Create `docker-compose.yml` for local development (volumes for persistence)
+- [x] Create `backend/requirements.txt` with FastAPI, Uvicorn, SQLAlchemy, and dependencies
+- [x] Create `backend/main.py` with:
+  - FastAPI app initialization
+  - Health check endpoint (`/api/health`)
+  - Simple echo endpoint (`/api/echo`) for testing
+  - Static file serving for frontend at root `/`
+- [x] Create start/stop scripts:
+  - `scripts/start.sh` (Mac/Linux)
+  - `scripts/start.bat` (Windows)
+  - `scripts/stop.sh` (Mac/Linux)
+  - `scripts/stop.bat` (Windows)
+- [x] Test Docker build and local startup
+- [x] Verify health check and echo endpoints work
 
-Now propose a database schema for the Kanban, saving it as JSON. Document the database approach in docs/ and get user sign off.
+### Success Criteria
+- [x] Docker image builds without errors
+- [x] Container starts and runs locally
+- [x] Health check endpoint returns `{"status": "ok"}` on `GET /api/health`
+- [x] Echo endpoint mirrors JSON payload on `POST /api/echo`
+- [x] Start/stop scripts work on intended platforms
+- [x] Database volume persists between container restarts
+- [x] `.env` file with `OPENROUTER_API_KEY` is properly loaded
 
-Part 6: Backend
+### Tests
+```bash
+docker build -t pm-app .
+docker-compose up
+# In another terminal:
+curl http://localhost:8000/api/health
+curl -X POST http://localhost:8000/api/echo -H "Content-Type: application/json" -d '{"test": true}'
+```
 
-Now add API routes to allow the backend to read and change the Kanban for a given user; test this thoroughly with backend unit tests. The database should be created if it doesn't exist.
+---
 
-Part 7: Frontend + Backend
+## Part 3: Add Frontend
 
-Now have the frontend actually use the backend API, so that the app is a proper persistent Kanban board. Test very throughly.
+**Goal**: Build the Next.js frontend and serve it statically from the backend. Verify the Kanban board displays and functions correctly at `/`.
 
-Part 8: AI connectivity
+### Substeps
+- [ ] Update `frontend/next.config.ts` for static export (SSG)
+- [ ] Build frontend with `npm run build` in `frontend/`
+- [ ] Copy built frontend (`frontend/.next/static` and public files) into `backend/static/`
+- [ ] Update `backend/main.py` to serve static files at `/` and `/static/*`
+- [ ] Configure FastAPI to serve `index.html` for client-side routing
+- [ ] Test full integration: start container and verify Kanban board loads
+- [ ] Run existing frontend tests in container context (or confirm they still pass)
 
-Now allow the backend to make an AI call via OpenRouter. Test connectivity with a simple "2+2" test and ensure the AI call is working.
+### Success Criteria
+- [ ] Frontend builds successfully to static files
+- [ ] Kanban board renders at `http://localhost:8000/`
+- [ ] All interactive features work (drag, drop, edit, rename, delete)
+- [ ] Board styling matches color scheme
+- [ ] Frontend unit tests pass
+- [ ] E2E tests pass against running backend
+- [ ] No console errors or warnings in browser
 
-Part 9: Now extend the backend call so that it always calls the AI with the JSON of the Kanban board, plus the user's question (and conversation history). The AI should respond with Structured Outputs that includes the response to the user and optionaly an update to the Kanban. Test thoroughly.
+### Tests
+```bash
+# In backend/
+docker-compose up
+# Open browser to http://localhost:8000/
+# Manually test: drag card, rename column, edit card, delete card
+npm run test:e2e  # Run Playwright tests
+```
 
-Part 10: Now add a beautiful sidebar widget to the UI supporting full AI chat, and allowing the LLM (as it determines) to update the Kanban based on its Structured Outputs. If the AI updates the Kanban, then the UI should refresh automatically.
+---
+
+## Part 4: Add Fake User Sign-In
+
+**Goal**: Add a login page with hardcoded credentials ("user" / "password"). After login, user sees Kanban. After logout, user returns to login page. All state persists per session.
+
+### Substeps
+- [ ] Create login page component (`src/components/LoginPage.tsx`)
+  - Username and password inputs
+  - Error message display
+  - Submit button with validation
+- [ ] Create session context to manage logged-in user state
+- [ ] Update root layout to show LoginPage or KanbanBoard based on session
+- [ ] Implement login logic:
+  - Validate hardcoded credentials ("user" / "password")
+  - Store user session in React state
+- [ ] Add logout button to KanbanBoard
+- [ ] Style login page with project color scheme
+- [ ] Add tests for login/logout flow
+- [ ] Update E2E tests to include login flow
+
+### Success Criteria
+- [ ] Login page displays on initial page load
+- [ ] Valid credentials ("user" / "password") grant access to Kanban
+- [ ] Invalid credentials show error message
+- [ ] After login, Kanban board is visible
+- [ ] Logout button appears on Kanban board
+- [ ] Clicking logout returns to login page
+- [ ] Kanban state persists during the session (before refresh)
+- [ ] All login/logout tests pass
+
+### Tests
+```bash
+npm run test  # Unit tests for login logic
+npm run test:e2e  # E2E tests: login flow, access board, logout
+```
+
+---
+
+## Part 5: Database Schema
+
+**Goal**: Design and document the database schema for users, Kanban columns/cards, and conversation history. Get user approval.
+
+### Substeps
+- [ ] Design schema for `users` table (id, username, created_at)
+- [ ] Design schema for `kanban_columns` table (id, user_id, column_id, name, order)
+- [ ] Design schema for `kanban_cards` table (id, column_id, title, details, order)
+- [ ] Design schema for `conversations` table (id, user_id, timestamp, ai_model, tokens_used)
+- [ ] Design schema for `conversation_messages` table (id, conversation_id, role, content, structured_output)
+- [ ] Document schema in `docs/DATABASE.md`:
+  - Entity relationship diagram (text or ASCII)
+  - Table definitions with types
+  - Indexes needed for performance
+  - Sample queries
+- [ ] Define constraints: foreign keys, unique constraints, defaults
+- [ ] Present schema to user for approval
+
+### Success Criteria
+- [ ] Schema is documented in `docs/DATABASE.md`
+- [ ] All relationships are clear (foreign keys, cascading)
+- [ ] User table supports future multi-user feature
+- [ ] Conversation history schema supports AI integration
+- [ ] Sample data/queries demonstrate usage
+- [ ] User has reviewed and approved the schema
+
+### Tests
+- Schema review and manual approval (no automated tests needed)
+
+---
+
+## Part 6: Backend API
+
+**Goal**: Implement FastAPI routes to read and write Kanban data for a given user. Database is created automatically on startup.
+
+### Substeps
+- [ ] Set up SQLAlchemy with SQLite connection
+- [ ] Create database models for User, Column, Card, Conversation, Message
+- [ ] Implement database initialization (create tables on startup if not exist)
+- [ ] Implement API endpoints:
+  - `GET /api/kanban` - Retrieve all columns and cards for logged-in user
+  - `POST /api/kanban/columns/{columnId}/cards` - Add card to column
+  - `PATCH /api/kanban/cards/{cardId}` - Edit card (title, details)
+  - `DELETE /api/kanban/cards/{cardId}` - Delete card
+  - `PATCH /api/kanban/columns/{columnId}` - Rename column
+  - `PATCH /api/kanban/cards/{cardId}/move` - Move card between columns
+- [ ] Add user context middleware to extract logged-in user from session
+- [ ] Implement error handling and validation
+- [ ] Write backend unit tests for all endpoints
+- [ ] Write integration tests using test database
+
+### Success Criteria
+- [ ] All API endpoints return correct JSON structure
+- [ ] Database is created automatically on first run
+- [ ] Card operations (create, edit, delete, move) persist to database
+- [ ] Column renames persist
+- [ ] User isolation: cards for user A don't appear for user B
+- [ ] Error responses are clear (400, 404, 500 with messages)
+- [ ] All backend unit tests pass
+- [ ] Integration tests pass with test database
+
+### Tests
+```bash
+# In backend/
+pytest tests/test_kanban_api.py -v  # API endpoint tests
+pytest tests/test_database.py -v    # Database persistence tests
+curl http://localhost:8000/api/kanban  # Manual API test (requires login session)
+```
+
+---
+
+## Part 7: Frontend + Backend Integration
+
+**Goal**: Connect the frontend to the backend API. Kanban board now reads from and writes to the backend database. All operations persist.
+
+### Substeps
+- [ ] Create frontend API client (`src/lib/api.ts`) with functions for:
+  - `fetchKanban()` - Get columns and cards
+  - `createCard()` - POST new card
+  - `updateCard()` - PATCH card title/details
+  - `deleteCard()` - DELETE card
+  - `renameColumn()` - PATCH column name
+  - `moveCard()` - PATCH card position
+  - Error handling and retry logic
+- [ ] Update `KanbanBoard.tsx` to use API client instead of local state
+  - Fetch initial state on component mount
+  - Call API on any state change
+  - Show loading states and error handling
+  - Optimistic UI updates (show change immediately, revert on API error)
+- [ ] Implement session/auth token management
+- [ ] Update tests:
+  - Mock API responses in unit tests
+  - Add integration tests that call real backend
+  - E2E tests verify data persists after page refresh
+- [ ] Add error notifications (toast messages)
+- [ ] Verify database persistence across sessions
+
+### Success Criteria
+- [ ] Kanban board loads from backend on page load
+- [ ] All card operations (create, edit, delete, move) hit backend API
+- [ ] Database persists all changes (verified by page refresh)
+- [ ] User A's board is separate from User B's board
+- [ ] Optimistic UI updates feel responsive
+- [ ] Error messages display clearly when API fails
+- [ ] All frontend tests pass
+- [ ] All E2E tests pass, including multi-session persistence
+
+### Tests
+```bash
+# In frontend/
+npm run test  # Unit tests with mocked API
+npm run test:e2e  # E2E tests: verify data persists after refresh
+# Manual: Create card, refresh page, verify it's still there
+```
+
+---
+
+## Part 8: AI Connectivity
+
+**Goal**: Test FastAPI's ability to call the OpenRouter API. Verify credentials and model access with a simple "2+2" test.
+
+### Substeps
+- [ ] Add OpenRouter API client to `backend/`:
+  - Create `backend/openrouter.py` with OpenRouter API handler
+  - Use `openai/gpt-oss-120b:free` model
+  - Load `OPENROUTER_API_KEY` from `.env`
+- [ ] Implement test endpoint `POST /api/ai/test` that:
+  - Sends "What is 2 + 2?" to OpenRouter
+  - Returns the raw response
+- [ ] Add error handling for API key issues, network errors, rate limits
+- [ ] Test manually:
+  - Verify API key is correctly set in `.env`
+  - Call test endpoint and confirm correct response (4)
+  - Add logging to debug any issues
+- [ ] Write unit tests for OpenRouter client
+
+### Success Criteria
+- [ ] `POST /api/ai/test` returns correct answer to "2+2" from AI
+- [ ] API key is properly loaded from `.env`
+- [ ] Network errors are handled gracefully
+- [ ] Response time is acceptable (< 10 seconds)
+- [ ] Logging shows request/response details for debugging
+- [ ] Unit tests verify OpenRouter client behavior
+
+### Tests
+```bash
+curl -X POST http://localhost:8000/api/ai/test
+# Expected response: {"response": "4", "model": "openai/gpt-oss-120b:free"}
+pytest tests/test_openrouter.py -v
+```
+
+---
+
+## Part 9: AI with Structured Outputs
+
+**Goal**: Extend backend to always call AI with Kanban state + user question + conversation history. AI returns structured outputs with user response and optional Kanban updates.
+
+### Substeps
+- [ ] Define AI structured output schema in `docs/AI_SCHEMA.md`:
+  ```json
+  {
+    "user_response": "string (required)",
+    "kanban_updates": [
+      {
+        "action": "create_card|edit_card|delete_card|move_card|rename_column",
+        "columnId": "string",
+        "card": {...}
+      }
+    ]
+  }
+  ```
+- [ ] Create `backend/ai_handler.py` to:
+  - Format Kanban state as JSON
+  - Include user's question and conversation history
+  - Call OpenRouter with structured output format
+  - Parse and validate response
+- [ ] Implement `POST /api/chat` endpoint:
+  - Accept `{ "user_message": string }`
+  - Retrieve current Kanban and conversation history
+  - Call AI handler
+  - Store message in conversation history
+  - Apply any Kanban updates from AI
+  - Return `{ "ai_response": string, "kanban_updates": [] }`
+- [ ] Add database tables for conversation storage
+- [ ] Write comprehensive tests:
+  - Test AI response parsing
+  - Test Kanban update application
+  - Test conversation history persistence
+  - Test edge cases (invalid AI output, network errors)
+
+### Success Criteria
+- [ ] `POST /api/chat` endpoint works end-to-end
+- [ ] AI receives full Kanban context + conversation history
+- [ ] AI can respond to user queries about the board
+- [ ] Structured output is correctly parsed and validated
+- [ ] Any Kanban updates from AI are applied to database
+- [ ] Conversation history is persisted
+- [ ] Error handling for malformed AI responses
+- [ ] All tests pass (unit, integration, E2E)
+
+### Tests
+```bash
+curl -X POST http://localhost:8000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"user_message": "Create a card called Test in Backlog"}'
+
+pytest tests/test_ai_integration.py -v  # AI response parsing and Kanban updates
+npm run test:e2e  # E2E tests: chat triggers AI, board updates if AI decides
+```
+
+---
+
+## Part 10: Beautiful Chat Sidebar & Real-Time Updates
+
+**Goal**: Build a beautiful chat sidebar widget in the UI. Full AI chat support with real-time Kanban board updates based on AI decisions.
+
+### Substeps
+- [ ] Create chat sidebar component (`src/components/ChatSidebar.tsx`):
+  - Message display area (scrollable conversation history)
+  - Input field for user messages
+  - Send button with loading state
+  - Visual distinction between user/AI messages
+  - Beautiful styling with project color scheme
+- [ ] Create message component (`src/components/ChatMessage.tsx`):
+  - Display sender (User/AI)
+  - Format text with markdown support (optional)
+  - Timestamp
+- [ ] Integrate chat sidebar into KanbanBoard layout:
+  - Add flexbox layout: board on left, chat on right
+  - Responsive design (sidebar collapses on mobile)
+- [ ] Implement chat logic:
+  - Send user message to `POST /api/chat`
+  - Display AI response in chat
+  - If AI returns Kanban updates, apply them to board
+  - Board updates in real-time without page refresh
+  - Optimistic UI: show message immediately, update board as AI responds
+- [ ] Add conversation history:
+  - Load previous messages on component mount
+  - Store new messages persistently
+  - Implement "clear chat" option
+- [ ] Add error handling:
+  - Network errors display in chat
+  - Show retry button for failed messages
+- [ ] Write comprehensive tests:
+  - Component rendering and interaction
+  - Message sending and receiving
+  - Kanban board updates from AI
+  - E2E tests with full chat flow
+
+### Success Criteria
+- [ ] Chat sidebar displays beautifully next to Kanban board
+- [ ] User can type and send messages
+- [ ] AI responses appear in chat in real-time
+- [ ] Kanban board updates when AI decides to modify it
+- [ ] Updates happen without page refresh (real-time feel)
+- [ ] Conversation history persists across sessions
+- [ ] Mobile layout is responsive
+- [ ] Color scheme matches project spec
+- [ ] All interactions are smooth and responsive
+- [ ] All tests pass (unit, integration, E2E)
+- [ ] MVP is complete and production-ready
+
+### Tests
+```bash
+npm run test  # Unit tests for chat components and logic
+npm run test:e2e  # E2E: Full user flow: chat, AI updates board
+# Manual: Send message, watch AI respond, see board update live
+```
+
+---
+
+## Database Schema (Part 5 Details)
+
+### Entity Relationship Diagram
+```
+Users (1) ---- (N) KanbanColumns
+  |
+  ├---- (N) KanbanCards
+  |
+  └---- (N) Conversations
+         |
+         └---- (N) ConversationMessages
+```
+
+### Tables
+
+#### users
+```sql
+CREATE TABLE users (
+  id TEXT PRIMARY KEY,
+  username TEXT UNIQUE NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)
+```
+
+#### kanban_columns
+```sql
+CREATE TABLE kanban_columns (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  column_key TEXT NOT NULL,  -- e.g. "backlog", "todo", "doing", "review", "done"
+  column_name TEXT NOT NULL,
+  column_order INTEGER NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE(user_id, column_key)
+)
+```
+
+#### kanban_cards
+```sql
+CREATE TABLE kanban_cards (
+  id TEXT PRIMARY KEY,
+  column_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  details TEXT,
+  card_order INTEGER NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (column_id) REFERENCES kanban_columns(id) ON DELETE CASCADE
+)
+```
+
+#### conversations
+```sql
+CREATE TABLE conversations (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+)
+```
+
+#### conversation_messages
+```sql
+CREATE TABLE conversation_messages (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  role TEXT NOT NULL,  -- "user" or "assistant"
+  content TEXT NOT NULL,
+  structured_output JSON,  -- AI response with optional Kanban updates
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+)
+```
+
+---
+
+## AI Structured Output Schema (Part 9 Details)
+
+### Schema
+```json
+{
+  "user_response": "string (required, the AI's response to the user's question)",
+  "kanban_updates": [
+    {
+      "action": "create_card|edit_card|delete_card|move_card|rename_column",
+      "target": {
+        "columnId": "string (required for all actions)",
+        "cardId": "string (required for edit_card, delete_card, move_card)"
+      },
+      "data": {
+        "title": "string (for create_card and edit_card)",
+        "details": "string (for create_card and edit_card)",
+        "toColumnId": "string (for move_card)",
+        "toIndex": "number (for move_card)",
+        "newName": "string (for rename_column)"
+      }
+    }
+  ]
+}
+```
+
+### Example Response
+```json
+{
+  "user_response": "I've created a new card 'Fix login bug' in the To Do column.",
+  "kanban_updates": [
+    {
+      "action": "create_card",
+      "target": {
+        "columnId": "todo"
+      },
+      "data": {
+        "title": "Fix login bug",
+        "details": "Address the session persistence issue reported in #42"
+      }
+    }
+  ]
+}
+```
+
+---
+
+## Technical Notes
+
+### Architecture Overview
+```
+Docker Container:
+  ├── FastAPI Backend (port 8000)
+  │   ├── Static file serving (frontend build)
+  │   ├── API routes (/api/*)
+  │   ├── OpenRouter AI integration
+  │   └── SQLite database
+  └── SQLite Database (persistent volume)
+
+Frontend:
+  ├── Next.js (built to static files)
+  ├── React components (login, kanban, chat)
+  ├── API client (calls backend)
+  └── Session management
+
+External:
+  └── OpenRouter API (AI calls)
+```
+
+### Key Files by Part
+- Part 2: `Dockerfile`, `docker-compose.yml`, `backend/main.py`, `scripts/start.*`
+- Part 3: `frontend/next.config.ts`, `backend/main.py` (static serving)
+- Part 4: `src/components/LoginPage.tsx`, session context
+- Part 5: `docs/DATABASE.md`, `docs/AI_SCHEMA.md`
+- Part 6: `backend/models.py`, `backend/api.py`, database initialization
+- Part 7: `src/lib/api.ts`, updated `KanbanBoard.tsx`
+- Part 8: `backend/openrouter.py`, test endpoint
+- Part 9: `backend/ai_handler.py`, `POST /api/chat` endpoint
+- Part 10: `src/components/ChatSidebar.tsx`, integration into main layout
