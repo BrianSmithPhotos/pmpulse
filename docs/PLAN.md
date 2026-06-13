@@ -143,25 +143,25 @@ npm run test:e2e  # E2E tests: login flow, access board, logout
 **Goal**: Design and document the database schema for users, Kanban columns/cards, and conversation history. Get user approval.
 
 ### Substeps
-- [ ] Design schema for `users` table (id, username, created_at)
-- [ ] Design schema for `kanban_columns` table (id, user_id, column_id, name, order)
-- [ ] Design schema for `kanban_cards` table (id, column_id, title, details, order)
-- [ ] Design schema for `conversations` table (id, user_id, timestamp, ai_model, tokens_used)
-- [ ] Design schema for `conversation_messages` table (id, conversation_id, role, content, structured_output)
-- [ ] Document schema in `docs/DATABASE.md`:
+- [x] Design schema for `users` table (id, username, created_at)
+- [x] Design schema for `kanban_columns` table (id, user_id, column_id, name, order)
+- [x] Design schema for `kanban_cards` table (id, column_id, title, details, order)
+- [x] Design schema for `conversations` table (id, user_id, timestamp, ai_model, tokens_used)
+- [x] Design schema for `conversation_messages` table (id, conversation_id, role, content, structured_output)
+- [x] Document schema in `docs/DATABASE.md`:
   - Entity relationship diagram (text or ASCII)
   - Table definitions with types
   - Indexes needed for performance
   - Sample queries
-- [ ] Define constraints: foreign keys, unique constraints, defaults
-- [ ] Present schema to user for approval
+- [x] Define constraints: foreign keys, unique constraints, defaults
+- [x] Present schema to user for approval
 
 ### Success Criteria
-- [ ] Schema is documented in `docs/DATABASE.md`
-- [ ] All relationships are clear (foreign keys, cascading)
-- [ ] User table supports future multi-user feature
-- [ ] Conversation history schema supports AI integration
-- [ ] Sample data/queries demonstrate usage
+- [x] Schema is documented in `docs/DATABASE.md`
+- [x] All relationships are clear (foreign keys, cascading)
+- [x] User table supports future multi-user feature
+- [x] Conversation history schema supports AI integration
+- [x] Sample data/queries demonstrate usage
 - [ ] User has reviewed and approved the schema
 
 ### Tests
