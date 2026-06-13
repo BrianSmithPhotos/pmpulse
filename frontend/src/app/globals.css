@@ -37,6 +37,72 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.loginShell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.loginCard {
+  width: min(460px, 100%);
+  border: 1px solid color-mix(in srgb, var(--orange-primary) 34%, white);
+  border-left: 8px solid var(--accent-cyan);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface-alt) 82%, var(--orange-primary));
+  box-shadow: 0 22px 38px -26px rgba(56, 87, 86, 0.44);
+  padding: clamp(1.2rem, 3vw, 2rem);
+  animation: fadeInUp 380ms ease both;
+}
+
+.loginCard h1 {
+  font-family: var(--font-space-grotesk), sans-serif;
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+}
+
+.loginIntro {
+  margin-top: 0.55rem;
+  color: color-mix(in srgb, var(--dark-teal) 78%, var(--brown-text));
+  line-height: 1.5;
+}
+
+.loginForm {
+  margin-top: 1.1rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.loginForm label {
+  color: var(--brown-text);
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.loginForm input {
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--orange-primary) 35%, white);
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  padding: 0.62rem 0.68rem;
+  color: var(--dark-teal);
+  background: color-mix(in srgb, var(--surface-alt) 93%, var(--orange-primary));
+}
+
+.loginForm input:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  border-color: transparent;
+}
+
+.loginError {
+  border-radius: 10px;
+  padding: 0.56rem 0.62rem;
+  color: color-mix(in srgb, var(--salmon-secondary) 82%, black);
+  border: 1px solid color-mix(in srgb, var(--salmon-secondary) 60%, white);
+  background: color-mix(in srgb, var(--surface-alt) 82%, var(--salmon-secondary));
+  font-size: 0.83rem;
+}
+
 .appShell {
   width: min(1600px, 100%);
   margin: 0 auto;
@@ -52,6 +118,13 @@ body {
   background: color-mix(in srgb, var(--surface-alt) 80%, var(--orange-primary));
   box-shadow: 0 18px 40px -26px rgba(56, 87, 86, 0.35);
   animation: fadeInUp 420ms ease both;
+}
+
+.boardHeaderTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
 }
 
 .boardHeader .eyebrow {
@@ -379,6 +452,22 @@ body {
   transform: translateY(0);
 }
 
+.secondaryButton {
+  border: 1px solid color-mix(in srgb, var(--orange-primary) 35%, white);
+  border-radius: 10px;
+  padding: 0.44rem 0.7rem;
+  cursor: pointer;
+  color: var(--dark-teal);
+  font-size: 0.76rem;
+  font-family: var(--font-space-grotesk), sans-serif;
+  background: color-mix(in srgb, var(--surface-alt) 88%, var(--accent-cyan));
+}
+
+.secondaryButton:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--accent-cyan) 62%, white);
+}
+
 .srOnly {
   position: absolute;
   width: 1px;
@@ -398,6 +487,11 @@ body {
 }
 
 @media (max-width: 760px) {
+  .loginCard {
+    border-left-width: 6px;
+    padding: 1rem;
+  }
+
   .appShell {
     padding: 0.8rem;
   }
@@ -405,6 +499,10 @@ body {
   .boardHeader {
     border-left-width: 6px;
     padding: 1rem;
+  }
+
+  .boardHeaderTop {
+    flex-wrap: wrap;
   }
 }
 

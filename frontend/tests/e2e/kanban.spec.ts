@@ -20,9 +20,30 @@ async function dragCard(page: Page, source: Locator, target: Locator) {
   await page.mouse.up();
 }
 
+async function login(page: Page) {
+  await page.getByTestId("login-username").fill("user");
+  await page.getByTestId("login-password").fill("password");
+  await page.getByTestId("login-submit").click();
+  await expect(page.getByTestId("board-title")).toHaveText("Project Pulse");
+}
+
 test.describe("Kanban MVP", () => {
+  test("rejects invalid credentials", async ({ page }) => {
+    await page.goto("/");
+
+    await page.getByTestId("login-username").fill("wrong");
+    await page.getByTestId("login-password").fill("bad");
+    await page.getByTestId("login-submit").click();
+
+    await expect(page.getByTestId("login-error")).toContainText(
+      "Invalid credentials",
+    );
+    await expect(page.getByTestId("board-title")).toHaveCount(0);
+  });
+
   test("loads with one board and five fixed columns", async ({ page }) => {
     await page.goto("/");
+    await login(page);
 
     await expect(page.getByTestId("board-title")).toHaveText("Project Pulse");
     await expect(page.locator('article[data-testid^="column-"]')).toHaveCount(5);
@@ -33,6 +54,7 @@ test.describe("Kanban MVP", () => {
 
   test("renames a column and adds then deletes a card", async ({ page }) => {
     await page.goto("/");
+    await login(page);
 
     await page.getByTestId("column-name-backlog").fill("Ideas");
     await expect(page.getByTestId("column-name-backlog")).toHaveValue("Ideas");
@@ -57,6 +79,7 @@ test.describe("Kanban MVP", () => {
 
   test("moves cards between columns with drag and drop", async ({ page }) => {
     await page.goto("/");
+    await login(page);
 
     const sourceCard = page.getByTestId("drag-handle-card-3");
     const targetColumn = page.getByTestId("dropzone-doing");

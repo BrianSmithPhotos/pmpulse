@@ -106,29 +106,29 @@ npm run test:e2e  # Run Playwright tests
 **Goal**: Add a login page with hardcoded credentials ("user" / "password"). After login, user sees Kanban. After logout, user returns to login page. All state persists per session.
 
 ### Substeps
-- [ ] Create login page component (`src/components/LoginPage.tsx`)
+- [x] Create login page component (`src/components/LoginPage.tsx`)
   - Username and password inputs
   - Error message display
   - Submit button with validation
-- [ ] Create session context to manage logged-in user state
-- [ ] Update root layout to show LoginPage or KanbanBoard based on session
-- [ ] Implement login logic:
+- [x] Create session context to manage logged-in user state
+- [x] Update root layout to show LoginPage or KanbanBoard based on session
+- [x] Implement login logic:
   - Validate hardcoded credentials ("user" / "password")
   - Store user session in React state
-- [ ] Add logout button to KanbanBoard
-- [ ] Style login page with project color scheme
-- [ ] Add tests for login/logout flow
-- [ ] Update E2E tests to include login flow
+- [x] Add logout button to KanbanBoard
+- [x] Style login page with project color scheme
+- [x] Add tests for login/logout flow
+- [x] Update E2E tests to include login flow
 
 ### Success Criteria
-- [ ] Login page displays on initial page load
-- [ ] Valid credentials ("user" / "password") grant access to Kanban
-- [ ] Invalid credentials show error message
-- [ ] After login, Kanban board is visible
-- [ ] Logout button appears on Kanban board
-- [ ] Clicking logout returns to login page
-- [ ] Kanban state persists during the session (before refresh)
-- [ ] All login/logout tests pass
+- [x] Login page displays on initial page load
+- [x] Valid credentials ("user" / "password") grant access to Kanban
+- [x] Invalid credentials show error message
+- [x] After login, Kanban board is visible
+- [x] Logout button appears on Kanban board
+- [x] Clicking logout returns to login page
+- [x] Kanban state persists during the session (before refresh)
+- [x] All login/logout tests pass
 
 ### Tests
 ```bash

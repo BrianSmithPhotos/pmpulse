@@ -1,12 +1,23 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { KanbanBoard } from "@/components/KanbanBoard";
+import { LoginPage } from "@/components/LoginPage";
+import { SessionProvider, useSession } from "@/components/SessionContext";
 
-const KanbanBoard = dynamic(
-  () => import("@/components/KanbanBoard").then((module) => module.KanbanBoard),
-  { ssr: false },
-);
+function HomeContent() {
+  const { user, login, logout } = useSession();
+
+  if (!user) {
+    return <LoginPage onLogin={login} />;
+  }
+
+  return <KanbanBoard onLogout={logout} username={user.username} />;
+}
 
 export default function Home() {
-  return <KanbanBoard />;
+  return (
+    <SessionProvider>
+      <HomeContent />
+    </SessionProvider>
+  );
 }

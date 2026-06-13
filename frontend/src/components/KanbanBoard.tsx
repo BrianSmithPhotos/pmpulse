@@ -149,7 +149,12 @@ function ColumnDropZone({ columnId, children }: ColumnDropZoneProps) {
   );
 }
 
-export function KanbanBoard() {
+type KanbanBoardProps = {
+  onLogout?: () => void;
+  username?: string;
+};
+
+export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
   const [columns, setColumns] = useState<Column[]>(INITIAL_COLUMNS);
   const [drafts, setDrafts] = useState<DraftMap>(() =>
     Object.fromEntries(
@@ -399,7 +404,22 @@ export function KanbanBoard() {
   return (
     <main className="appShell">
       <section className="boardHeader">
-        <p className="eyebrow">Single Board MVP</p>
+        <div className="boardHeaderTop">
+          <p className="eyebrow">
+            Single Board MVP
+            {username ? ` · ${username}` : ""}
+          </p>
+          {onLogout ? (
+            <button
+              type="button"
+              className="secondaryButton"
+              data-testid="logout-button"
+              onClick={onLogout}
+            >
+              Log out
+            </button>
+          ) : null}
+        </div>
         <h1 data-testid="board-title">Project Pulse</h1>
         <p>
           A focused, one-board Kanban with five fixed workflow columns and
