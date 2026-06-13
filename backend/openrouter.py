@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 
 DEFAULT_OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-DEFAULT_OPENROUTER_MODEL = "openai/gpt-oss-120b:free"
+DEFAULT_OPENROUTER_MODEL = "openai/gpt-4.1-mini"
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -56,12 +56,14 @@ class OpenRouterClient:
         model: str = DEFAULT_OPENROUTER_MODEL,
         base_url: str = DEFAULT_OPENROUTER_URL,
         timeout_seconds: float = 20.0,
+        require_parameters: bool = True,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         self.api_key = api_key
         self.model = model
         self.base_url = base_url
         self.timeout_seconds = timeout_seconds
+        self.require_parameters = require_parameters
         self.transport = transport
 
     async def chat(
@@ -72,13 +74,15 @@ class OpenRouterClient:
     ) -> dict[str, Any]:
         if not messages:
             raise OpenRouterResponseError("Messages cannot be empty.")
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
         }
         if response_format is not None:
             payload["response_format"] = response_format
+        if self.require_parameters:
+            payload["provider"] = {"require_parameters": True}
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -87,15 +91,27 @@ class OpenRouterClient:
         started = time.perf_counter()
         logger.info("openrouter.request model=%s", self.model)
         try:
-            async with httpx.AsyncClient(
-                timeout=self.timeout_seconds,
-                transport=self.transport,
-            ) as client:
-                response = await client.post(self.base_url, headers=headers, json=payload)
+            response = await self._post_chat_completion(headers=headers, payload=payload)
         except httpx.TimeoutException as exc:
             raise OpenRouterNetworkError("Timed out while calling OpenRouter.") from exc
         except httpx.HTTPError as exc:
             raise OpenRouterNetworkError("Network error while calling OpenRouter.") from exc
+
+        if response.status_code == 400 and self.require_parameters and "provider" in payload:
+            logger.warning(
+                "openrouter.request retrying_without_require_parameters model=%s",
+                self.model,
+            )
+            fallback_payload = {key: value for key, value in payload.items() if key != "provider"}
+            try:
+                response = await self._post_chat_completion(
+                    headers=headers,
+                    payload=fallback_payload,
+                )
+            except httpx.TimeoutException as exc:
+                raise OpenRouterNetworkError("Timed out while calling OpenRouter.") from exc
+            except httpx.HTTPError as exc:
+                raise OpenRouterNetworkError("Network error while calling OpenRouter.") from exc
 
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         error_message = _extract_error_message(response)
@@ -132,6 +148,17 @@ class OpenRouterClient:
         if not cleaned_prompt:
             raise OpenRouterResponseError("Prompt cannot be empty.")
         return await self.chat(messages=[{"role": "user", "content": cleaned_prompt}])
+
+    async def _post_chat_completion(
+        self,
+        headers: dict[str, str],
+        payload: dict[str, Any],
+    ) -> httpx.Response:
+        async with httpx.AsyncClient(
+            timeout=self.timeout_seconds,
+            transport=self.transport,
+        ) as client:
+            return await client.post(self.base_url, headers=headers, json=payload)
 
 
 def _extract_error_message(response: httpx.Response) -> str:

@@ -1,9 +1,11 @@
 import asyncio
+import json
 
 import httpx
 import pytest
 
 from openrouter import (
+    DEFAULT_OPENROUTER_MODEL,
     OpenRouterClient,
     OpenRouterConfigError,
     OpenRouterRateLimitError,
@@ -18,12 +20,21 @@ def test_create_client_requires_api_key(monkeypatch: pytest.MonkeyPatch):
         create_openrouter_client_from_env()
 
 
+def test_create_client_uses_default_model(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.delenv("OPENROUTER_MODEL", raising=False)
+    client = create_openrouter_client_from_env()
+    assert client.model == DEFAULT_OPENROUTER_MODEL
+
+
 def test_client_parses_string_content():
-    async def handler(_request: httpx.Request) -> httpx.Response:
+    async def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content.decode("utf-8"))
+        assert payload.get("provider") == {"require_parameters": True}
         return httpx.Response(
             200,
             json={
-                "model": "openai/gpt-oss-120b:free",
+                "model": "openai/gpt-4.1-mini",
                 "choices": [{"message": {"content": "4"}}],
             },
         )
@@ -34,7 +45,7 @@ def test_client_parses_string_content():
     )
     result = asyncio.run(client.ask("What is 2 + 2?"))
     assert result["response"] == "4"
-    assert result["model"] == "openai/gpt-oss-120b:free"
+    assert result["model"] == "openai/gpt-4.1-mini"
 
 
 def test_client_parses_structured_list_content():
@@ -78,3 +89,33 @@ def test_client_raises_on_unparseable_response():
     client = OpenRouterClient(api_key="test-key", transport=httpx.MockTransport(handler))
     with pytest.raises(OpenRouterResponseError, match="choices"):
         asyncio.run(client.ask("What is 2 + 2?"))
+
+
+def test_client_retries_without_require_parameters_after_400():
+    call_count = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        payload = json.loads(request.content.decode("utf-8"))
+
+        if call_count == 1:
+            assert payload.get("provider") == {"require_parameters": True}
+            return httpx.Response(
+                400,
+                json={"error": {"message": "No providers satisfy required parameters."}},
+            )
+
+        assert "provider" not in payload
+        return httpx.Response(
+            200,
+            json={
+                "model": "openai/gpt-4.1-mini",
+                "choices": [{"message": {"content": "fallback ok"}}],
+            },
+        )
+
+    client = OpenRouterClient(api_key="test-key", transport=httpx.MockTransport(handler))
+    result = asyncio.run(client.ask("hello"))
+    assert result["response"] == "fallback ok"
+    assert call_count == 2
