@@ -261,27 +261,27 @@ npm run test:e2e:real  # Real backend integration E2E (no API mocks)
 **Goal**: Test FastAPI's ability to call the OpenRouter API. Verify credentials and model access with a simple "2+2" test.
 
 ### Substeps
-- [ ] Add OpenRouter API client to `backend/`:
+- [x] Add OpenRouter API client to `backend/`:
   - Create `backend/openrouter.py` with OpenRouter API handler
   - Use `openai/gpt-oss-120b:free` model
   - Load `OPENROUTER_API_KEY` from `.env`
-- [ ] Implement test endpoint `POST /api/ai/test` that:
+- [x] Implement test endpoint `POST /api/ai/test` that:
   - Sends "What is 2 + 2?" to OpenRouter
   - Returns the raw response
-- [ ] Add error handling for API key issues, network errors, rate limits
-- [ ] Test manually:
+- [x] Add error handling for API key issues, network errors, rate limits
+- [x] Test manually:
   - Verify API key is correctly set in `.env`
   - Call test endpoint and confirm correct response (4)
   - Add logging to debug any issues
-- [ ] Write unit tests for OpenRouter client
+- [x] Write unit tests for OpenRouter client
 
 ### Success Criteria
-- [ ] `POST /api/ai/test` returns correct answer to "2+2" from AI
-- [ ] API key is properly loaded from `.env`
-- [ ] Network errors are handled gracefully
-- [ ] Response time is acceptable (< 10 seconds)
-- [ ] Logging shows request/response details for debugging
-- [ ] Unit tests verify OpenRouter client behavior
+- [x] `POST /api/ai/test` returns correct answer to "2+2" from AI
+- [x] API key is properly loaded from `.env`
+- [x] Network errors are handled gracefully
+- [x] Response time is acceptable (< 10 seconds)
+- [x] Logging shows request/response details for debugging
+- [x] Unit tests verify OpenRouter client behavior
 
 ### Tests
 ```bash

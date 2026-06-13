@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import sessionmaker
 
+from ai_routes import router as ai_router
 from database import DEFAULT_DATABASE_URL, create_db_engine
 from kanban_routes import router as kanban_router
 from models import Base
@@ -55,6 +56,7 @@ def create_app(database_url: str | None = None, static_dir: Path | None = None) 
         return JSONResponse(data)
 
     app.include_router(kanban_router)
+    app.include_router(ai_router)
 
     resolved_static_dir = static_dir if static_dir is not None else Path(__file__).parent / "static"
     if resolved_static_dir.exists():
