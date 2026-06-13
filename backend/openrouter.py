@@ -90,28 +90,7 @@ class OpenRouterClient:
 
         started = time.perf_counter()
         logger.info("openrouter.request model=%s", self.model)
-        try:
-            response = await self._post_chat_completion(headers=headers, payload=payload)
-        except httpx.TimeoutException as exc:
-            raise OpenRouterNetworkError("Timed out while calling OpenRouter.") from exc
-        except httpx.HTTPError as exc:
-            raise OpenRouterNetworkError("Network error while calling OpenRouter.") from exc
-
-        if response.status_code == 400 and self.require_parameters and "provider" in payload:
-            logger.warning(
-                "openrouter.request retrying_without_require_parameters model=%s",
-                self.model,
-            )
-            fallback_payload = {key: value for key, value in payload.items() if key != "provider"}
-            try:
-                response = await self._post_chat_completion(
-                    headers=headers,
-                    payload=fallback_payload,
-                )
-            except httpx.TimeoutException as exc:
-                raise OpenRouterNetworkError("Timed out while calling OpenRouter.") from exc
-            except httpx.HTTPError as exc:
-                raise OpenRouterNetworkError("Network error while calling OpenRouter.") from exc
+        response = await self._post_with_400_fallbacks(headers=headers, payload=payload)
 
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         error_message = _extract_error_message(response)
@@ -159,6 +138,35 @@ class OpenRouterClient:
             transport=self.transport,
         ) as client:
             return await client.post(self.base_url, headers=headers, json=payload)
+
+    async def _post_with_400_fallbacks(
+        self,
+        headers: dict[str, str],
+        payload: dict[str, Any],
+    ) -> httpx.Response:
+        attempts = _build_fallback_attempts(payload)
+        last_response: httpx.Response | None = None
+        for index, candidate in enumerate(attempts):
+            try:
+                response = await self._post_chat_completion(headers=headers, payload=candidate)
+            except httpx.TimeoutException as exc:
+                raise OpenRouterNetworkError("Timed out while calling OpenRouter.") from exc
+            except httpx.HTTPError as exc:
+                raise OpenRouterNetworkError("Network error while calling OpenRouter.") from exc
+
+            last_response = response
+            if response.status_code != 400:
+                return response
+            if index < len(attempts) - 1:
+                logger.warning(
+                    "openrouter.request retrying_after_400 model=%s step=%s/%s",
+                    self.model,
+                    index + 1,
+                    len(attempts),
+                )
+        if last_response is None:
+            raise OpenRouterResponseError("OpenRouter request failed before getting a response.")
+        return last_response
 
 
 def _extract_error_message(response: httpx.Response) -> str:
@@ -223,3 +231,33 @@ def _extract_assistant_text(data: Any) -> str:
             return joined
 
     raise OpenRouterResponseError("OpenRouter message content was not parseable text.")
+
+
+def _build_fallback_attempts(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    attempts: list[dict[str, Any]] = []
+    attempts.append(dict(payload))
+
+    if "provider" in payload:
+        no_provider = {key: value for key, value in payload.items() if key != "provider"}
+        attempts.append(no_provider)
+    else:
+        no_provider = dict(payload)
+
+    if "response_format" in no_provider:
+        no_provider_no_response_format = {
+            key: value for key, value in no_provider.items() if key != "response_format"
+        }
+        attempts.append(no_provider_no_response_format)
+    elif "response_format" in payload:
+        no_response_format = {key: value for key, value in payload.items() if key != "response_format"}
+        attempts.append(no_response_format)
+
+    deduped: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for attempt in attempts:
+        key = str(sorted(attempt.items()))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(attempt)
+    return deduped

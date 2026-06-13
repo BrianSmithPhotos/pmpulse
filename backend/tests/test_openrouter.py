@@ -119,3 +119,48 @@ def test_client_retries_without_require_parameters_after_400():
     result = asyncio.run(client.ask("hello"))
     assert result["response"] == "fallback ok"
     assert call_count == 2
+
+
+def test_client_retries_without_response_format_after_400():
+    call_count = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        payload = json.loads(request.content.decode("utf-8"))
+
+        if call_count == 1:
+            assert payload.get("provider") == {"require_parameters": True}
+            assert "response_format" in payload
+            return httpx.Response(
+                400,
+                json={"error": {"message": "Provider cannot honor response_format"}},
+            )
+
+        if call_count == 2:
+            assert "provider" not in payload
+            assert "response_format" in payload
+            return httpx.Response(
+                400,
+                json={"error": {"message": "response_format not supported"}},
+            )
+
+        assert "provider" not in payload
+        assert "response_format" not in payload
+        return httpx.Response(
+            200,
+            json={
+                "model": "openai/gpt-4.1-mini",
+                "choices": [{"message": {"content": "{\"user_response\":\"ok\",\"kanban_updates\":[]}"}}],
+            },
+        )
+
+    client = OpenRouterClient(api_key="test-key", transport=httpx.MockTransport(handler))
+    result = asyncio.run(
+        client.chat(
+            messages=[{"role": "user", "content": "hello"}],
+            response_format={"type": "json_schema", "json_schema": {"name": "x", "schema": {}}},
+        )
+    )
+    assert "user_response" in result["response"]
+    assert call_count == 3

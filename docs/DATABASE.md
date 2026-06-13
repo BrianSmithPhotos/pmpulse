@@ -67,7 +67,7 @@ CREATE TABLE kanban_cards (
 CREATE TABLE conversations (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
-  ai_model TEXT NOT NULL,       -- example: openai/gpt-oss-120b:free
+  ai_model TEXT NOT NULL,       -- example: openai/gpt-4.1-mini
   tokens_used INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -188,7 +188,7 @@ COMMIT;
 ### 6) Create conversation and append messages
 ```sql
 INSERT INTO conversations (id, user_id, ai_model)
-VALUES (:conversation_id, :user_id, 'openai/gpt-oss-120b:free');
+VALUES (:conversation_id, :user_id, 'openai/gpt-4.1-mini');
 
 INSERT INTO conversation_messages (id, conversation_id, role, content, structured_output)
 VALUES (:msg_id, :conversation_id, :role, :content, :structured_output_json_or_null);

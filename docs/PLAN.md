@@ -263,7 +263,7 @@ npm run test:e2e:real  # Real backend integration E2E (no API mocks)
 ### Substeps
 - [x] Add OpenRouter API client to `backend/`:
   - Create `backend/openrouter.py` with OpenRouter API handler
-  - Use `openai/gpt-oss-120b:free` model
+  - Use `openai/gpt-4.1-mini` model
   - Load `OPENROUTER_API_KEY` from `.env`
 - [x] Implement test endpoint `POST /api/ai/test` that:
   - Sends "What is 2 + 2?" to OpenRouter
@@ -286,8 +286,17 @@ npm run test:e2e:real  # Real backend integration E2E (no API mocks)
 ### Tests
 ```bash
 curl -X POST http://localhost:8000/api/ai/test
-# Expected response: {"response": "4", "model": "openai/gpt-oss-120b:free"}
+# Expected response: {"response": "4", "model": "openai/gpt-4.1-mini"}
 pytest tests/test_openrouter.py -v
+```
+
+### Model Override (`.env`)
+- Default model is `openai/gpt-4.1-mini`.
+- To override, set `OPENROUTER_MODEL` in project-root `.env`:
+
+```bash
+OPENROUTER_API_KEY="sk-or-..."
+OPENROUTER_MODEL="openai/gpt-4.1"
 ```
 
 ---
@@ -565,3 +574,20 @@ External:
 - Part 8: `backend/openrouter.py`, test endpoint
 - Part 9: `backend/ai_handler.py`, `POST /api/chat` endpoint
 - Part 10: `src/components/ChatSidebar.tsx`, integration into main layout
+
+### Post-MVP Hardening (June 2026)
+- Start scripts support `--clean` for deterministic rebuilds:
+  - `bash scripts/start.sh --clean`
+  - `scripts\\start.bat --clean`
+- Structured output parsing is more fault-tolerant:
+  - JSON candidate extraction/sanitization
+  - repair pass for malformed AI output
+- Chat mutation safety:
+  - retries with stricter mutation instructions when a board-change request returns no updates
+  - rejects responses that claim board changes without returning `kanban_updates`
+- OpenRouter resiliency:
+  - default model is `openai/gpt-4.1-mini`
+  - requests use `provider.require_parameters=true` by default
+  - on `400` responses, backend retries with fallback stages:
+    1. retry without provider constraints
+    2. retry without `response_format`
