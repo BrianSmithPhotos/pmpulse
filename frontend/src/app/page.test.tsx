@@ -1,7 +1,41 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "./page";
+
+const fetchKanbanMock = vi.fn();
+
+vi.mock("@/lib/api", () => ({
+  ApiError: class ApiError extends Error {
+    status: number;
+
+    constructor(message: string, status: number) {
+      super(message);
+      this.status = status;
+    }
+  },
+  fetchKanban: (...args: unknown[]) => fetchKanbanMock(...args),
+  createCard: vi.fn(),
+  updateCard: vi.fn(),
+  deleteCard: vi.fn(),
+  renameColumn: vi.fn(),
+  moveCard: vi.fn(),
+}));
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  fetchKanbanMock.mockReset();
+  fetchKanbanMock.mockResolvedValue({
+    user: { id: "u1", username: "user" },
+    columns: [
+      { id: "backlog", name: "Backlog", cards: [] },
+      { id: "todo", name: "To Do", cards: [] },
+      { id: "doing", name: "In Progress", cards: [] },
+      { id: "review", name: "Review", cards: [] },
+      { id: "done", name: "Done", cards: [] },
+    ],
+  });
+});
 
 describe("Home login flow", () => {
   it("shows login on first load and validates credentials", async () => {
@@ -28,7 +62,9 @@ describe("Home login flow", () => {
     await user.type(screen.getByTestId("login-password"), "password");
     await user.click(screen.getByTestId("login-submit"));
 
-    expect(screen.getByTestId("board-title")).toHaveTextContent("Project Pulse");
+    expect(await screen.findByTestId("board-title")).toHaveTextContent(
+      "Project Pulse",
+    );
     expect(screen.getByTestId("logout-button")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("logout-button"));

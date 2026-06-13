@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 type SessionUser = {
   username: string;
@@ -16,9 +16,30 @@ const SessionContext = createContext<SessionContextValue | undefined>(undefined)
 
 const VALID_USERNAME = "user";
 const VALID_PASSWORD = "password";
+const SESSION_STORAGE_KEY = "pm_user";
+
+function loadStoredUser(): SessionUser | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const username = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+  if (!username) {
+    return null;
+  }
+  return { username };
+}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
+
+  useEffect(() => {
+    const storedUser = loadStoredUser();
+    if (storedUser) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setUser(storedUser);
+    }
+  }, []);
 
   const value = useMemo<SessionContextValue>(
     () => ({
@@ -29,13 +50,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           normalizedUsername === VALID_USERNAME &&
           password === VALID_PASSWORD
         ) {
-          setUser({ username: normalizedUsername });
+          const sessionUser = { username: normalizedUsername };
+          setUser(sessionUser);
+          if (typeof window !== "undefined") {
+            window.sessionStorage.setItem(SESSION_STORAGE_KEY, normalizedUsername);
+          }
           return true;
         }
         return false;
       },
       logout: () => {
         setUser(null);
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+        }
       },
     }),
     [user],

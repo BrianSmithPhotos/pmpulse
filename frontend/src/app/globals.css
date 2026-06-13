@@ -148,6 +148,37 @@ body {
   color: color-mix(in srgb, var(--dark-teal) 78%, var(--brown-text));
 }
 
+.toastMessage {
+  margin: 0.3rem 0 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--salmon-secondary) 45%, white);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-alt) 82%, var(--salmon-secondary));
+  color: color-mix(in srgb, var(--salmon-secondary) 74%, black);
+  padding: 0.62rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.boardError {
+  margin-bottom: 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--salmon-secondary) 45%, white);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-alt) 82%, var(--salmon-secondary));
+  color: color-mix(in srgb, var(--salmon-secondary) 74%, black);
+  padding: 0.78rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.boardLoading {
+  border: 1px dashed color-mix(in srgb, var(--orange-primary) 40%, white);
+  border-radius: 14px;
+  padding: 0.8rem;
+  color: var(--brown-text);
+  font-size: 0.86rem;
+}
+
 .boardGrid {
   display: grid;
   grid-template-columns: repeat(5, minmax(240px, 1fr));
@@ -327,11 +358,53 @@ body {
   line-height: 1.32;
 }
 
+.editLabel {
+  font-size: 0.77rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brown-text);
+}
+
 .kanbanCard p {
   color: color-mix(in srgb, var(--brown-text) 76%, var(--dark-teal));
   line-height: 1.35;
   font-size: 0.8rem;
   margin-top: 0.5rem;
+}
+
+.cardEditForm {
+  margin-top: 0.45rem;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.cardEditForm input,
+.cardEditForm textarea {
+  width: 100%;
+  border: 1px solid color-mix(in srgb, var(--orange-primary) 35%, white);
+  border-radius: 9px;
+  font-family: inherit;
+  font-size: 0.79rem;
+  padding: 0.48rem 0.54rem;
+  color: var(--dark-teal);
+  background: color-mix(in srgb, var(--surface-alt) 95%, var(--orange-primary));
+}
+
+.cardEditForm input:focus-visible,
+.cardEditForm textarea:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  border-color: transparent;
+}
+
+.cardEditActions {
+  display: flex;
+  gap: 0.38rem;
+}
+
+.cardEditActions .primaryButton,
+.cardEditActions .secondaryButton {
+  font-size: 0.73rem;
+  padding: 0.38rem 0.58rem;
 }
 
 .kanbanCardActions {

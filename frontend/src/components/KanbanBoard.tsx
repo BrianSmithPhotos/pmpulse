@@ -19,13 +19,28 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { FormEvent, Fragment, type ReactNode, useMemo, useState } from "react";
 import {
-  INITIAL_COLUMNS,
+  FormEvent,
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import {
+  ApiError,
+  createCard,
+  deleteCard,
+  fetchKanban,
+  moveCard as moveCardRequest,
+  renameColumn as renameColumnRequest,
+  updateCard as updateCardRequest,
+} from "@/lib/api";
+import {
   addCardToColumn,
   deleteCardFromColumn,
   findCardLocation,
-  getNextCardNumber,
   moveCard,
   renameColumn,
   type Card,
@@ -40,8 +55,19 @@ type DraftMap = Record<
   }
 >;
 
+type EditDraft = {
+  title: string;
+  details: string;
+};
+
 type SortableCardProps = {
   card: Card;
+  isEditing: boolean;
+  editDraft: EditDraft | null;
+  onStartEdit: (card: Card) => void;
+  onEditDraftChange: (field: "title" | "details", value: string) => void;
+  onSaveEdit: (cardId: string) => Promise<void>;
+  onCancelEdit: () => void;
   onDelete: (cardId: string) => void;
 };
 
@@ -84,10 +110,37 @@ function DeleteIcon() {
   );
 }
 
-function SortableCard({ card, onDelete }: SortableCardProps) {
+function EditIcon() {
+  return (
+    <svg
+      className="iconGlyph"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M3 11.7V13h1.3l7.6-7.6-1.3-1.3L3 11.7Zm9.6-6.1a.92.92 0 0 0 0-1.3l-.9-.9a.92.92 0 0 0-1.3 0l-.7.7 2.2 2.2.7-.7Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function SortableCard({
+  card,
+  isEditing,
+  editDraft,
+  onStartEdit,
+  onEditDraftChange,
+  onSaveEdit,
+  onCancelEdit,
+  onDelete,
+}: SortableCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({
       id: card.id,
+      disabled: isEditing,
     });
 
   return (
@@ -102,30 +155,94 @@ function SortableCard({ card, onDelete }: SortableCardProps) {
       data-testid={`card-${card.id}`}
     >
       <header className="kanbanCardHeader">
-        <h3>{card.title}</h3>
+        {isEditing ? (
+          <p className="editLabel">Editing card</p>
+        ) : (
+          <h3>{card.title}</h3>
+        )}
         <div className="kanbanCardActions">
-          <button
-            type="button"
-            className="dragHandle"
-            aria-label={`Drag ${card.title}`}
-            data-testid={`drag-handle-${card.id}`}
-            {...attributes}
-            {...listeners}
-          >
-            <DragGripIcon />
-          </button>
-          <button
-            type="button"
-            className="ghostButton"
-            aria-label={`Delete ${card.title}`}
-            data-testid={`delete-card-${card.id}`}
-            onClick={() => onDelete(card.id)}
-          >
-            <DeleteIcon />
-          </button>
+          {!isEditing ? (
+            <>
+              <button
+                type="button"
+                className="ghostButton"
+                aria-label={`Edit ${card.title}`}
+                data-testid={`edit-card-${card.id}`}
+                onClick={() => onStartEdit(card)}
+              >
+                <EditIcon />
+              </button>
+              <button
+                type="button"
+                className="dragHandle"
+                aria-label={`Drag ${card.title}`}
+                data-testid={`drag-handle-${card.id}`}
+                {...attributes}
+                {...listeners}
+              >
+                <DragGripIcon />
+              </button>
+              <button
+                type="button"
+                className="ghostButton"
+                aria-label={`Delete ${card.title}`}
+                data-testid={`delete-card-${card.id}`}
+                onClick={() => onDelete(card.id)}
+              >
+                <DeleteIcon />
+              </button>
+            </>
+          ) : null}
         </div>
       </header>
-      <p>{card.details}</p>
+      {isEditing && editDraft ? (
+        <form
+          className="cardEditForm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onSaveEdit(card.id);
+          }}
+        >
+          <label className="srOnly" htmlFor={`edit-title-${card.id}`}>
+            Edit title
+          </label>
+          <input
+            id={`edit-title-${card.id}`}
+            value={editDraft.title}
+            data-testid={`edit-title-${card.id}`}
+            onChange={(event) => onEditDraftChange("title", event.target.value)}
+          />
+          <label className="srOnly" htmlFor={`edit-details-${card.id}`}>
+            Edit details
+          </label>
+          <textarea
+            id={`edit-details-${card.id}`}
+            rows={2}
+            value={editDraft.details}
+            data-testid={`edit-details-${card.id}`}
+            onChange={(event) => onEditDraftChange("details", event.target.value)}
+          />
+          <div className="cardEditActions">
+            <button
+              type="submit"
+              className="primaryButton"
+              data-testid={`save-card-${card.id}`}
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              className="secondaryButton"
+              data-testid={`cancel-edit-${card.id}`}
+              onClick={onCancelEdit}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p>{card.details}</p>
+      )}
     </article>
   );
 }
@@ -154,25 +271,92 @@ type KanbanBoardProps = {
   username?: string;
 };
 
-export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
-  const [columns, setColumns] = useState<Column[]>(INITIAL_COLUMNS);
-  const [drafts, setDrafts] = useState<DraftMap>(() =>
-    Object.fromEntries(
-      INITIAL_COLUMNS.map((column) => [
-        column.id,
-        { title: "", details: "" },
-      ]),
+function getFriendlyErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return fallback;
+}
+
+function upsertDrafts(
+  previous: DraftMap,
+  columns: Column[],
+): DraftMap {
+  const next: DraftMap = {};
+  for (const column of columns) {
+    next[column.id] = previous[column.id] ?? { title: "", details: "" };
+  }
+  return next;
+}
+
+function replaceCard(
+  columns: Column[],
+  cardId: string,
+  nextCard: Card,
+): Column[] {
+  return columns.map((column) => ({
+    ...column,
+    cards: column.cards.map((card) => (card.id === cardId ? nextCard : card)),
+  }));
+}
+
+function updateCardInColumns(
+  columns: Column[],
+  cardId: string,
+  title: string,
+  details: string,
+): Column[] {
+  return columns.map((column) => ({
+    ...column,
+    cards: column.cards.map((card) =>
+      card.id === cardId ? { ...card, title, details } : card,
     ),
-  );
-  const [nextCardNumber, setNextCardNumber] = useState<number>(() =>
-    getNextCardNumber(INITIAL_COLUMNS),
-  );
+  }));
+}
+
+function removeCardById(columns: Column[], cardId: string): Column[] {
+  return columns.map((column) => ({
+    ...column,
+    cards: column.cards.filter((card) => card.id !== cardId),
+  }));
+}
+
+function insertCardAt(
+  columns: Column[],
+  columnId: string,
+  card: Card,
+  index: number,
+): Column[] {
+  return columns.map((column) => {
+    if (column.id !== columnId) {
+      return column;
+    }
+    const cards = [...column.cards];
+    const insertIndex = clamp(index, 0, cards.length);
+    cards.splice(insertIndex, 0, card);
+    return { ...column, cards };
+  });
+}
+
+export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
+  const currentUsername = username ?? "user";
+  const [columns, setColumns] = useState<Column[]>([]);
+  const [drafts, setDrafts] = useState<DraftMap>({});
+  const [columnNames, setColumnNames] = useState<Record<string, string>>({});
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [hoveredColumnId, setHoveredColumnId] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<{
     columnId: string;
     index: number;
   } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [toastMessage, setToastMessage] = useState("");
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<EditDraft | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -181,6 +365,47 @@ export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
       },
     }),
   );
+
+  const showToast = useCallback((message: string) => {
+    setToastMessage(message);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setToastMessage("");
+    }, 3200);
+
+    return () => window.clearTimeout(timeout);
+  }, [toastMessage]);
+
+  const loadBoard = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const response = await fetchKanban(currentUsername);
+      setColumns(response.columns);
+      setColumnNames(
+        Object.fromEntries(response.columns.map((column) => [column.id, column.name])),
+      );
+      setDrafts((previous) => upsertDrafts(previous, response.columns));
+    } catch (error) {
+      setLoadError(getFriendlyErrorMessage(error, "Failed to load Kanban board."));
+      setColumns([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUsername]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      void loadBoard();
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [loadBoard]);
 
   const activeCard = useMemo(() => {
     if (!activeCardId) {
@@ -195,8 +420,36 @@ export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
     return null;
   }, [activeCardId, columns]);
 
-  const handleRenameColumn = (columnId: string, name: string) => {
+  const handleRenameColumnInput = (columnId: string, name: string) => {
     setColumns((previous) => renameColumn(previous, columnId, name));
+  };
+
+  const handlePersistColumnRename = async (columnId: string) => {
+    const column = columns.find((item) => item.id === columnId);
+    if (!column) {
+      return;
+    }
+
+    const nextName = column.name.trim();
+    const persistedName = columnNames[columnId] ?? column.name;
+    if (nextName === persistedName) {
+      return;
+    }
+
+    if (!nextName) {
+      setColumns((previous) => renameColumn(previous, columnId, persistedName));
+      showToast("Column name cannot be empty.");
+      return;
+    }
+
+    setColumns((previous) => renameColumn(previous, columnId, nextName));
+    try {
+      await renameColumnRequest(currentUsername, columnId, nextName);
+      setColumnNames((previous) => ({ ...previous, [columnId]: nextName }));
+    } catch (error) {
+      setColumns((previous) => renameColumn(previous, columnId, persistedName));
+      showToast(getFriendlyErrorMessage(error, "Could not rename column."));
+    }
   };
 
   const handleDraftChange = (
@@ -213,31 +466,88 @@ export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
     }));
   };
 
-  const handleAddCard = (event: FormEvent<HTMLFormElement>, columnId: string) => {
+  const handleAddCard = async (event: FormEvent<HTMLFormElement>, columnId: string) => {
     event.preventDefault();
     const draft = drafts[columnId];
+    if (!draft) {
+      return;
+    }
+
     const title = draft.title.trim();
     if (!title) {
       return;
     }
 
     const details = draft.details.trim();
-    const nextCard: Card = {
-      id: `card-${nextCardNumber}`,
-      title,
-      details,
-    };
+    const tempId = `temp-${Date.now()}-${Math.round(Math.random() * 1000)}`;
+    const optimisticCard: Card = { id: tempId, title, details };
 
-    setColumns((previous) => addCardToColumn(previous, columnId, nextCard));
-    setNextCardNumber((previous) => previous + 1);
+    setColumns((previous) => addCardToColumn(previous, columnId, optimisticCard));
     setDrafts((previous) => ({
       ...previous,
       [columnId]: { title: "", details: "" },
     }));
+
+    try {
+      const response = await createCard(currentUsername, columnId, { title, details });
+      setColumns((previous) => replaceCard(previous, tempId, response.card));
+    } catch (error) {
+      setColumns((previous) => removeCardById(previous, tempId));
+      showToast(getFriendlyErrorMessage(error, "Could not create card."));
+    }
   };
 
-  const handleDeleteCard = (columnId: string, cardId: string) => {
+  const handleDeleteCard = async (columnId: string, cardId: string) => {
+    const column = columns.find((item) => item.id === columnId);
+    const cardIndex = column?.cards.findIndex((card) => card.id === cardId) ?? -1;
+    const card = cardIndex >= 0 && column ? column.cards[cardIndex] : null;
+    if (!card || !column) {
+      return;
+    }
+
     setColumns((previous) => deleteCardFromColumn(previous, columnId, cardId));
+    if (editingCardId === cardId) {
+      setEditingCardId(null);
+      setEditDraft(null);
+    }
+
+    try {
+      await deleteCard(currentUsername, cardId);
+    } catch (error) {
+      setColumns((previous) => insertCardAt(previous, columnId, card, cardIndex));
+      showToast(getFriendlyErrorMessage(error, "Could not delete card."));
+    }
+  };
+
+  const handleStartEditCard = (card: Card) => {
+    setEditingCardId(card.id);
+    setEditDraft({ title: card.title, details: card.details });
+  };
+
+  const handleSaveCardEdit = async (cardId: string) => {
+    if (!editDraft) {
+      return;
+    }
+
+    const title = editDraft.title.trim();
+    if (!title) {
+      showToast("Card title cannot be empty.");
+      return;
+    }
+
+    const details = editDraft.details.trim();
+    const previousColumns = columns;
+
+    setColumns((previous) => updateCardInColumns(previous, cardId, title, details));
+    setEditingCardId(null);
+    setEditDraft(null);
+
+    try {
+      await updateCardRequest(currentUsername, cardId, { title, details });
+    } catch (error) {
+      setColumns(previousColumns);
+      showToast(getFriendlyErrorMessage(error, "Could not update card."));
+    }
   };
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -368,36 +678,63 @@ export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
       return;
     }
 
-    setColumns((previous) => {
-      const sourceLocation = findCardLocation(previous, activeId);
-      if (!sourceLocation) {
-        return previous;
-      }
+    const sourceLocation = findCardLocation(columns, activeId);
+    if (!sourceLocation) {
+      return;
+    }
 
-      const targetColumnId = getColumnIdFromOverId(overId, previous);
-      if (!targetColumnId) {
-        return previous;
-      }
+    const targetColumnId = getColumnIdFromOverId(overId, columns);
+    if (!targetColumnId) {
+      return;
+    }
 
-      const targetCardLocation = findCardLocation(previous, overId);
-      const targetColumn = previous.find((column) => column.id === targetColumnId);
-      if (!targetColumn) {
-        return previous;
-      }
+    const targetCardLocation = findCardLocation(columns, overId);
+    const targetColumn = columns.find((column) => column.id === targetColumnId);
+    if (!targetColumn) {
+      return;
+    }
 
-      const indicatedIndex =
-        dropIndicator && dropIndicator.columnId === targetColumnId
-          ? dropIndicator.index
-          : null;
+    const indicatedIndex =
+      dropIndicator && dropIndicator.columnId === targetColumnId
+        ? dropIndicator.index
+        : null;
+    const toIndex =
+      indicatedIndex ??
+      (targetCardLocation ? targetCardLocation.index : targetColumn.cards.length);
 
-      return moveCard(previous, {
-        cardId: activeId,
-        fromColumnId: sourceLocation.columnId,
-        toColumnId: targetColumnId,
-        toIndex:
-          indicatedIndex ??
-          (targetCardLocation ? targetCardLocation.index : targetColumn.cards.length),
-      });
+    const previousColumns = columns;
+    const nextColumns = moveCard(columns, {
+      cardId: activeId,
+      fromColumnId: sourceLocation.columnId,
+      toColumnId: targetColumnId,
+      toIndex,
+    });
+    const persistedLocation = findCardLocation(nextColumns, activeId);
+    if (!persistedLocation) {
+      return;
+    }
+    if (
+      persistedLocation.columnId === sourceLocation.columnId &&
+      persistedLocation.index === sourceLocation.index
+    ) {
+      return;
+    }
+
+    setColumns(nextColumns);
+
+    if (editingCardId === activeId) {
+      setEditingCardId(null);
+      setEditDraft(null);
+    }
+
+    void moveCardRequest(
+      currentUsername,
+      activeId,
+      persistedLocation.columnId,
+      persistedLocation.index,
+    ).catch((error) => {
+      setColumns(previousColumns);
+      showToast(getFriendlyErrorMessage(error, "Could not move card."));
     });
   };
 
@@ -427,117 +764,171 @@ export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
         </p>
       </section>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCorners}
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDragMove={handleDragMove}
-        onDragEnd={handleDragEnd}
-        onDragCancel={() => {
-          setActiveCardId(null);
-          setHoveredColumnId(null);
-          setDropIndicator(null);
-        }}
-      >
-        <section className="boardGrid" aria-label="Kanban board">
-          {columns.map((column) => (
-            <article
-              key={column.id}
-              className={`kanbanColumn ${
-                activeCardId ? "kanbanColumnDropCandidate" : ""
-              } ${
-                hoveredColumnId === column.id ? "kanbanColumnDropTarget" : ""
-              }`}
-              data-testid={`column-${column.id}`}
-            >
-              <header className="columnHeader">
-                <input
-                  className="columnNameInput"
-                  value={column.name}
-                  data-testid={`column-name-${column.id}`}
-                  onChange={(event) =>
-                    handleRenameColumn(column.id, event.target.value)
-                  }
-                />
-                <p className="columnMeta">
-                  <span>{column.cards.length}</span> cards
-                </p>
-              </header>
+      {toastMessage ? (
+        <p className="toastMessage" role="status" data-testid="board-toast">
+          {toastMessage}
+        </p>
+      ) : null}
 
-              <SortableContext
-                items={column.cards.map((card) => card.id)}
-                strategy={verticalListSortingStrategy}
-              >
-                <ColumnDropZone columnId={column.id}>
-                  {column.cards.map((card, index) => (
-                    <Fragment key={card.id}>
-                      {renderDropSlot(column.id, index)}
-                      <SortableCard
-                        card={card}
-                        onDelete={(cardId) => handleDeleteCard(column.id, cardId)}
-                      />
-                    </Fragment>
-                  ))}
-                  {renderDropSlot(column.id, column.cards.length)}
-                  {column.cards.length === 0 ? (
-                    <p className="emptyState">Drop cards here</p>
-                  ) : null}
-                </ColumnDropZone>
-              </SortableContext>
-
-              <form
-                className="cardComposer"
-                onSubmit={(event) => handleAddCard(event, column.id)}
-              >
-                <label className="srOnly" htmlFor={`title-${column.id}`}>
-                  Card title
-                </label>
-                <input
-                  id={`title-${column.id}`}
-                  placeholder="Card title"
-                  value={drafts[column.id].title}
-                  data-testid={`add-title-${column.id}`}
-                  onChange={(event) =>
-                    handleDraftChange(column.id, "title", event.target.value)
-                  }
-                />
-                <label className="srOnly" htmlFor={`details-${column.id}`}>
-                  Card details
-                </label>
-                <textarea
-                  id={`details-${column.id}`}
-                  rows={2}
-                  placeholder="Card details"
-                  value={drafts[column.id].details}
-                  data-testid={`add-details-${column.id}`}
-                  onChange={(event) =>
-                    handleDraftChange(column.id, "details", event.target.value)
-                  }
-                />
-                <button
-                  type="submit"
-                  className="primaryButton"
-                  data-testid={`add-card-${column.id}`}
-                >
-                  Add card
-                </button>
-              </form>
-            </article>
-          ))}
+      {loadError ? (
+        <section className="boardError" data-testid="board-load-error">
+          <p>{loadError}</p>
+          <button
+            type="button"
+            className="secondaryButton"
+            data-testid="board-retry"
+            onClick={() => {
+              void loadBoard();
+            }}
+          >
+            Retry
+          </button>
         </section>
+      ) : null}
 
-        <DragOverlay>
-          {activeCard ? (
-            <article className="kanbanCard overlayCard">
-              <header className="kanbanCardHeader">
-                <h3>{activeCard.title}</h3>
-              </header>
-              <p>{activeCard.details}</p>
-            </article>
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+      {loading ? (
+        <section className="boardLoading" data-testid="board-loading">
+          Loading board...
+        </section>
+      ) : null}
+
+      {!loading && !loadError ? (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragMove={handleDragMove}
+          onDragEnd={handleDragEnd}
+          onDragCancel={() => {
+            setActiveCardId(null);
+            setHoveredColumnId(null);
+            setDropIndicator(null);
+          }}
+        >
+          <section className="boardGrid" aria-label="Kanban board">
+            {columns.map((column) => (
+              <article
+                key={column.id}
+                className={`kanbanColumn ${
+                  activeCardId ? "kanbanColumnDropCandidate" : ""
+                } ${
+                  hoveredColumnId === column.id ? "kanbanColumnDropTarget" : ""
+                }`}
+                data-testid={`column-${column.id}`}
+              >
+                <header className="columnHeader">
+                  <input
+                    className="columnNameInput"
+                    value={column.name}
+                    data-testid={`column-name-${column.id}`}
+                    onChange={(event) =>
+                      handleRenameColumnInput(column.id, event.target.value)
+                    }
+                    onBlur={() => {
+                      void handlePersistColumnRename(column.id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        event.currentTarget.blur();
+                      }
+                    }}
+                  />
+                  <p className="columnMeta">
+                    <span>{column.cards.length}</span> cards
+                  </p>
+                </header>
+
+                <SortableContext
+                  items={column.cards.map((card) => card.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <ColumnDropZone columnId={column.id}>
+                    {column.cards.map((card, index) => (
+                      <Fragment key={card.id}>
+                        {renderDropSlot(column.id, index)}
+                        <SortableCard
+                          card={card}
+                          isEditing={editingCardId === card.id}
+                          editDraft={editingCardId === card.id ? editDraft : null}
+                          onStartEdit={handleStartEditCard}
+                          onEditDraftChange={(field, value) => {
+                            setEditDraft((previous) =>
+                              previous ? { ...previous, [field]: value } : previous,
+                            );
+                          }}
+                          onSaveEdit={handleSaveCardEdit}
+                          onCancelEdit={() => {
+                            setEditingCardId(null);
+                            setEditDraft(null);
+                          }}
+                          onDelete={(cardId) => void handleDeleteCard(column.id, cardId)}
+                        />
+                      </Fragment>
+                    ))}
+                    {renderDropSlot(column.id, column.cards.length)}
+                    {column.cards.length === 0 ? (
+                      <p className="emptyState">Drop cards here</p>
+                    ) : null}
+                  </ColumnDropZone>
+                </SortableContext>
+
+                <form
+                  className="cardComposer"
+                  onSubmit={(event) => {
+                    void handleAddCard(event, column.id);
+                  }}
+                >
+                  <label className="srOnly" htmlFor={`title-${column.id}`}>
+                    Card title
+                  </label>
+                  <input
+                    id={`title-${column.id}`}
+                    placeholder="Card title"
+                    value={drafts[column.id]?.title ?? ""}
+                    data-testid={`add-title-${column.id}`}
+                    onChange={(event) =>
+                      handleDraftChange(column.id, "title", event.target.value)
+                    }
+                  />
+                  <label className="srOnly" htmlFor={`details-${column.id}`}>
+                    Card details
+                  </label>
+                  <textarea
+                    id={`details-${column.id}`}
+                    rows={2}
+                    placeholder="Card details"
+                    value={drafts[column.id]?.details ?? ""}
+                    data-testid={`add-details-${column.id}`}
+                    onChange={(event) =>
+                      handleDraftChange(column.id, "details", event.target.value)
+                    }
+                  />
+                  <button
+                    type="submit"
+                    className="primaryButton"
+                    data-testid={`add-card-${column.id}`}
+                  >
+                    Add card
+                  </button>
+                </form>
+              </article>
+            ))}
+          </section>
+
+          <DragOverlay>
+            {activeCard ? (
+              <article className="kanbanCard overlayCard">
+                <header className="kanbanCardHeader">
+                  <h3>{activeCard.title}</h3>
+                </header>
+                <p>{activeCard.details}</p>
+              </article>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      ) : null}
     </main>
   );
 }

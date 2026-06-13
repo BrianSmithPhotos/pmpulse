@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import sessionmaker
@@ -23,6 +25,17 @@ def create_app(database_url: str | None = None, static_dir: Path | None = None) 
     app = FastAPI(title="Project Management API", lifespan=lifespan)
     app.state.engine = engine
     app.state.session_local = session_local
+
+    cors_origins_raw = os.getenv("CORS_ORIGINS", "")
+    cors_origins = [origin.strip() for origin in cors_origins_raw.split(",") if origin.strip()]
+    if cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=cors_origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
 
     @app.middleware("http")
     async def add_user_context(request: Request, call_next):
