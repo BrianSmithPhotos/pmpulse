@@ -10,7 +10,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/static ./static
 
 # Copy backend code
-COPY backend/main.py .
+COPY backend/*.py .
 
 # Create database directory
 RUN mkdir -p /app/db

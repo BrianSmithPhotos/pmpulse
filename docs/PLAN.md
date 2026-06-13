@@ -174,30 +174,30 @@ npm run test:e2e  # E2E tests: login flow, access board, logout
 **Goal**: Implement FastAPI routes to read and write Kanban data for a given user. Database is created automatically on startup.
 
 ### Substeps
-- [ ] Set up SQLAlchemy with SQLite connection
-- [ ] Create database models for User, Column, Card, Conversation, Message
-- [ ] Implement database initialization (create tables on startup if not exist)
-- [ ] Implement API endpoints:
+- [x] Set up SQLAlchemy with SQLite connection
+- [x] Create database models for User, Column, Card, Conversation, Message
+- [x] Implement database initialization (create tables on startup if not exist)
+- [x] Implement API endpoints:
   - `GET /api/kanban` - Retrieve all columns and cards for logged-in user
   - `POST /api/kanban/columns/{columnId}/cards` - Add card to column
   - `PATCH /api/kanban/cards/{cardId}` - Edit card (title, details)
   - `DELETE /api/kanban/cards/{cardId}` - Delete card
   - `PATCH /api/kanban/columns/{columnId}` - Rename column
   - `PATCH /api/kanban/cards/{cardId}/move` - Move card between columns
-- [ ] Add user context middleware to extract logged-in user from session
-- [ ] Implement error handling and validation
-- [ ] Write backend unit tests for all endpoints
-- [ ] Write integration tests using test database
+- [x] Add user context middleware to extract logged-in user from session
+- [x] Implement error handling and validation
+- [x] Write backend unit tests for all endpoints
+- [x] Write integration tests using test database
 
 ### Success Criteria
-- [ ] All API endpoints return correct JSON structure
-- [ ] Database is created automatically on first run
-- [ ] Card operations (create, edit, delete, move) persist to database
-- [ ] Column renames persist
-- [ ] User isolation: cards for user A don't appear for user B
-- [ ] Error responses are clear (400, 404, 500 with messages)
-- [ ] All backend unit tests pass
-- [ ] Integration tests pass with test database
+- [x] All API endpoints return correct JSON structure
+- [x] Database is created automatically on first run
+- [x] Card operations (create, edit, delete, move) persist to database
+- [x] Column renames persist
+- [x] User isolation: cards for user A don't appear for user B
+- [x] Error responses are clear (400, 404, 500 with messages)
+- [x] All backend unit tests pass
+- [x] Integration tests pass with test database
 
 ### Tests
 ```bash
