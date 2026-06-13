@@ -73,22 +73,22 @@ curl -X POST http://localhost:8000/api/echo -H "Content-Type: application/json" 
 **Goal**: Build the Next.js frontend and serve it statically from the backend. Verify the Kanban board displays and functions correctly at `/`.
 
 ### Substeps
-- [ ] Update `frontend/next.config.ts` for static export (SSG)
-- [ ] Build frontend with `npm run build` in `frontend/`
-- [ ] Copy built frontend (`frontend/.next/static` and public files) into `backend/static/`
-- [ ] Update `backend/main.py` to serve static files at `/` and `/static/*`
-- [ ] Configure FastAPI to serve `index.html` for client-side routing
-- [ ] Test full integration: start container and verify Kanban board loads
-- [ ] Run existing frontend tests in container context (or confirm they still pass)
+- [x] Update `frontend/next.config.ts` for static export (SSG)
+- [x] Build frontend with `npm run build` in `frontend/`
+- [x] Copy built frontend (`frontend/.next/static` and public files) into `backend/static/`
+- [x] Update `backend/main.py` to serve static files at `/` and `/static/*`
+- [x] Configure FastAPI to serve `index.html` for client-side routing
+- [x] Test full integration: start container and verify Kanban board loads
+- [x] Run existing frontend tests in container context (or confirm they still pass)
 
 ### Success Criteria
-- [ ] Frontend builds successfully to static files
-- [ ] Kanban board renders at `http://localhost:8000/`
-- [ ] All interactive features work (drag, drop, edit, rename, delete)
-- [ ] Board styling matches color scheme
-- [ ] Frontend unit tests pass
-- [ ] E2E tests pass against running backend
-- [ ] No console errors or warnings in browser
+- [x] Frontend builds successfully to static files
+- [x] Kanban board renders at `http://localhost:8000/`
+- [x] All interactive features work (drag, drop, edit, rename, delete)
+- [x] Board styling matches color scheme
+- [x] Frontend unit tests pass
+- [x] E2E tests pass against running backend
+- [x] No console errors or warnings in browser
 
 ### Tests
 ```bash
