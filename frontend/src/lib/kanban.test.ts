@@ -1,25 +1,68 @@
-import { moveCard, type Column } from "@/lib/kanban";
+import { describe, expect, it } from "vitest";
+import {
+  INITIAL_COLUMNS,
+  addCardToColumn,
+  deleteCardFromColumn,
+  findCardLocation,
+  getNextCardNumber,
+  moveCard,
+  renameColumn,
+} from "./kanban";
 
-describe("moveCard", () => {
-  const baseColumns: Column[] = [
-    { id: "col-a", title: "A", cardIds: ["card-1", "card-2"] },
-    { id: "col-b", title: "B", cardIds: ["card-3"] },
-  ];
-
-  it("reorders cards in the same column", () => {
-    const result = moveCard(baseColumns, "card-2", "card-1");
-    expect(result[0].cardIds).toEqual(["card-2", "card-1"]);
+describe("kanban board state helpers", () => {
+  it("renames a column", () => {
+    const renamed = renameColumn(INITIAL_COLUMNS, "backlog", "Ideas");
+    expect(renamed.find((column) => column.id === "backlog")?.name).toBe("Ideas");
   });
 
-  it("moves cards to another column", () => {
-    const result = moveCard(baseColumns, "card-2", "card-3");
-    expect(result[0].cardIds).toEqual(["card-1"]);
-    expect(result[1].cardIds).toEqual(["card-2", "card-3"]);
+  it("adds and deletes cards in a column", () => {
+    const added = addCardToColumn(INITIAL_COLUMNS, "todo", {
+      id: "card-999",
+      title: "Write acceptance checklist",
+      details: "Confirm feature behavior before release.",
+    });
+    expect(
+      added.find((column) => column.id === "todo")?.cards.at(-1)?.title,
+    ).toBe("Write acceptance checklist");
+
+    const removed = deleteCardFromColumn(added, "todo", "card-999");
+    expect(
+      removed.find((column) => column.id === "todo")?.cards.some((card) => card.id === "card-999"),
+    ).toBe(false);
   });
 
-  it("drops cards to the end of a column", () => {
-    const result = moveCard(baseColumns, "card-1", "col-b");
-    expect(result[0].cardIds).toEqual(["card-2"]);
-    expect(result[1].cardIds).toEqual(["card-3", "card-1"]);
+  it("moves a card between different columns", () => {
+    const moved = moveCard(INITIAL_COLUMNS, {
+      cardId: "card-3",
+      fromColumnId: "todo",
+      toColumnId: "doing",
+      toIndex: 1,
+    });
+
+    expect(
+      moved.find((column) => column.id === "todo")?.cards.some((card) => card.id === "card-3"),
+    ).toBe(false);
+    expect(moved.find((column) => column.id === "doing")?.cards[1]?.id).toBe("card-3");
+  });
+
+  it("reorders cards within the same column", () => {
+    const moved = moveCard(INITIAL_COLUMNS, {
+      cardId: "card-2",
+      fromColumnId: "backlog",
+      toColumnId: "backlog",
+      toIndex: 0,
+    });
+
+    expect(moved.find((column) => column.id === "backlog")?.cards[0]?.id).toBe(
+      "card-2",
+    );
+  });
+
+  it("finds card locations and next generated number", () => {
+    expect(findCardLocation(INITIAL_COLUMNS, "card-7")).toEqual({
+      columnId: "review",
+      index: 0,
+    });
+    expect(getNextCardNumber(INITIAL_COLUMNS)).toBe(11);
   });
 });

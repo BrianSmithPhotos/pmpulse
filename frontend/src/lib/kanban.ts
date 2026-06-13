@@ -6,163 +6,224 @@ export type Card = {
 
 export type Column = {
   id: string;
-  title: string;
-  cardIds: string[];
+  name: string;
+  cards: Card[];
 };
 
-export type BoardData = {
-  columns: Column[];
-  cards: Record<string, Card>;
-};
-
-export const initialData: BoardData = {
-  columns: [
-    { id: "col-backlog", title: "Backlog", cardIds: ["card-1", "card-2"] },
-    { id: "col-discovery", title: "Discovery", cardIds: ["card-3"] },
-    {
-      id: "col-progress",
-      title: "In Progress",
-      cardIds: ["card-4", "card-5"],
-    },
-    { id: "col-review", title: "Review", cardIds: ["card-6"] },
-    { id: "col-done", title: "Done", cardIds: ["card-7", "card-8"] },
-  ],
-  cards: {
-    "card-1": {
-      id: "card-1",
-      title: "Align roadmap themes",
-      details: "Draft quarterly themes with impact statements and metrics.",
-    },
-    "card-2": {
-      id: "card-2",
-      title: "Gather customer signals",
-      details: "Review support tags, sales notes, and churn feedback.",
-    },
-    "card-3": {
-      id: "card-3",
-      title: "Prototype analytics view",
-      details: "Sketch initial dashboard layout and key drill-downs.",
-    },
-    "card-4": {
-      id: "card-4",
-      title: "Refine status language",
-      details: "Standardize column labels and tone across the board.",
-    },
-    "card-5": {
-      id: "card-5",
-      title: "Design card layout",
-      details: "Add hierarchy and spacing for scanning dense lists.",
-    },
-    "card-6": {
-      id: "card-6",
-      title: "QA micro-interactions",
-      details: "Verify hover, focus, and loading states.",
-    },
-    "card-7": {
-      id: "card-7",
-      title: "Ship marketing page",
-      details: "Final copy approved and asset pack delivered.",
-    },
-    "card-8": {
-      id: "card-8",
-      title: "Close onboarding sprint",
-      details: "Document release notes and share internally.",
-    },
+export const INITIAL_COLUMNS: Column[] = [
+  {
+    id: "backlog",
+    name: "Backlog",
+    cards: [
+      {
+        id: "card-1",
+        title: "Draft launch messaging",
+        details: "Shape core positioning for the first onboarding email.",
+      },
+      {
+        id: "card-2",
+        title: "Gather customer quotes",
+        details: "Collect three testimonials from pilot users.",
+      },
+    ],
   },
+  {
+    id: "todo",
+    name: "To Do",
+    cards: [
+      {
+        id: "card-3",
+        title: "Design hero banner",
+        details: "Finalize desktop and mobile variants in Figma.",
+      },
+      {
+        id: "card-4",
+        title: "Plan release notes",
+        details: "Summarize MVP scope and key user value.",
+      },
+    ],
+  },
+  {
+    id: "doing",
+    name: "In Progress",
+    cards: [
+      {
+        id: "card-5",
+        title: "Implement board interactions",
+        details: "Enable smooth card movement between workflow stages.",
+      },
+      {
+        id: "card-6",
+        title: "Polish visual hierarchy",
+        details: "Tune spacing, typography, and card depth cues.",
+      },
+    ],
+  },
+  {
+    id: "review",
+    name: "Review",
+    cards: [
+      {
+        id: "card-7",
+        title: "QA keyboard states",
+        details: "Check focus rings and button accessibility behavior.",
+      },
+      {
+        id: "card-8",
+        title: "Verify copy consistency",
+        details: "Align card language with product tone guidelines.",
+      },
+    ],
+  },
+  {
+    id: "done",
+    name: "Done",
+    cards: [
+      {
+        id: "card-9",
+        title: "Project kickoff",
+        details: "Shared MVP plan and success criteria with team.",
+      },
+      {
+        id: "card-10",
+        title: "Set visual direction",
+        details: "Confirmed palette and motion approach for the board.",
+      },
+    ],
+  },
+];
+
+type MoveCardInput = {
+  cardId: string;
+  fromColumnId: string;
+  toColumnId: string;
+  toIndex: number;
 };
 
-const isColumnId = (columns: Column[], id: string) =>
-  columns.some((column) => column.id === id);
-
-const findColumnId = (columns: Column[], id: string) => {
-  if (isColumnId(columns, id)) {
-    return id;
-  }
-  return columns.find((column) => column.cardIds.includes(id))?.id;
+type CardLocation = {
+  columnId: string;
+  index: number;
 };
 
-export const moveCard = (
+export function renameColumn(
   columns: Column[],
-  activeId: string,
-  overId: string
-): Column[] => {
-  const activeColumnId = findColumnId(columns, activeId);
-  const overColumnId = findColumnId(columns, overId);
+  columnId: string,
+  nextName: string,
+): Column[] {
+  return columns.map((column) =>
+    column.id === columnId ? { ...column, name: nextName } : column,
+  );
+}
 
-  if (!activeColumnId || !overColumnId) {
+export function addCardToColumn(
+  columns: Column[],
+  columnId: string,
+  card: Card,
+): Column[] {
+  return columns.map((column) =>
+    column.id === columnId
+      ? { ...column, cards: [...column.cards, card] }
+      : column,
+  );
+}
+
+export function deleteCardFromColumn(
+  columns: Column[],
+  columnId: string,
+  cardId: string,
+): Column[] {
+  return columns.map((column) =>
+    column.id === columnId
+      ? { ...column, cards: column.cards.filter((card) => card.id !== cardId) }
+      : column,
+  );
+}
+
+export function findCardLocation(
+  columns: Column[],
+  cardId: string,
+): CardLocation | null {
+  for (const column of columns) {
+    const index = column.cards.findIndex((card) => card.id === cardId);
+    if (index >= 0) {
+      return { columnId: column.id, index };
+    }
+  }
+
+  return null;
+}
+
+export function moveCard(columns: Column[], input: MoveCardInput): Column[] {
+  const fromColumn = columns.find((column) => column.id === input.fromColumnId);
+  const toColumn = columns.find((column) => column.id === input.toColumnId);
+
+  if (!fromColumn || !toColumn) {
     return columns;
   }
 
-  const activeColumn = columns.find((column) => column.id === activeColumnId);
-  const overColumn = columns.find((column) => column.id === overColumnId);
-
-  if (!activeColumn || !overColumn) {
+  const sourceIndex = fromColumn.cards.findIndex(
+    (card) => card.id === input.cardId,
+  );
+  if (sourceIndex < 0) {
     return columns;
   }
 
-  const isOverColumn = isColumnId(columns, overId);
+  const card = fromColumn.cards[sourceIndex];
+  const sourceWithoutCard = fromColumn.cards.filter(
+    (item) => item.id !== input.cardId,
+  );
 
-  if (activeColumnId === overColumnId) {
-    if (isOverColumn) {
-      const nextCardIds = activeColumn.cardIds.filter(
-        (cardId) => cardId !== activeId
-      );
-      nextCardIds.push(activeId);
-      return columns.map((column) =>
-        column.id === activeColumnId
-          ? { ...column, cardIds: nextCardIds }
-          : column
-      );
-    }
-
-    const oldIndex = activeColumn.cardIds.indexOf(activeId);
-    const newIndex = activeColumn.cardIds.indexOf(overId);
-
-    if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) {
-      return columns;
-    }
-
-    const nextCardIds = [...activeColumn.cardIds];
-    nextCardIds.splice(oldIndex, 1);
-    nextCardIds.splice(newIndex, 0, activeId);
+  if (input.fromColumnId === input.toColumnId) {
+    const adjustedIndex =
+      sourceIndex < input.toIndex ? input.toIndex - 1 : input.toIndex;
+    const destinationIndex = clamp(adjustedIndex, 0, sourceWithoutCard.length);
+    const reorderedCards = [...sourceWithoutCard];
+    reorderedCards.splice(destinationIndex, 0, card);
 
     return columns.map((column) =>
-      column.id === activeColumnId
-        ? { ...column, cardIds: nextCardIds }
-        : column
+      column.id === input.fromColumnId
+        ? { ...column, cards: reorderedCards }
+        : column,
     );
   }
 
-  const activeIndex = activeColumn.cardIds.indexOf(activeId);
-  if (activeIndex === -1) {
-    return columns;
-  }
-
-  const nextActiveCardIds = [...activeColumn.cardIds];
-  nextActiveCardIds.splice(activeIndex, 1);
-
-  const nextOverCardIds = [...overColumn.cardIds];
-  if (isOverColumn) {
-    nextOverCardIds.push(activeId);
-  } else {
-    const overIndex = overColumn.cardIds.indexOf(overId);
-    const insertIndex = overIndex === -1 ? nextOverCardIds.length : overIndex;
-    nextOverCardIds.splice(insertIndex, 0, activeId);
-  }
+  const destinationIndex = clamp(input.toIndex, 0, toColumn.cards.length);
+  const destinationCards = [...toColumn.cards];
+  destinationCards.splice(destinationIndex, 0, card);
 
   return columns.map((column) => {
-    if (column.id === activeColumnId) {
-      return { ...column, cardIds: nextActiveCardIds };
+    if (column.id === input.fromColumnId) {
+      return { ...column, cards: sourceWithoutCard };
     }
-    if (column.id === overColumnId) {
-      return { ...column, cardIds: nextOverCardIds };
+    if (column.id === input.toColumnId) {
+      return { ...column, cards: destinationCards };
     }
     return column;
   });
-};
+}
 
-export const createId = (prefix: string) => {
-  const randomPart = Math.random().toString(36).slice(2, 8);
-  const timePart = Date.now().toString(36);
-  return `${prefix}-${randomPart}${timePart}`;
-};
+export function getNextCardNumber(columns: Column[]): number {
+  let maxCardNumber = 0;
+
+  for (const column of columns) {
+    for (const card of column.cards) {
+      const matches = /card-(\d+)/.exec(card.id);
+      if (!matches) {
+        continue;
+      }
+      maxCardNumber = Math.max(maxCardNumber, Number(matches[1]));
+    }
+  }
+
+  return maxCardNumber + 1;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (value < min) {
+    return min;
+  }
+  if (value > max) {
+    return max;
+  }
+  return value;
+}

@@ -1,4 +1,6 @@
-# Kanban Studio
+# Frontend
+
+Single-board Kanban MVP built with Next.js and client-side drag and drop.
 
 ## Run
 
@@ -7,9 +9,10 @@ npm install
 npm run dev
 ```
 
-## Tests
+## Verify
 
 ```bash
-npm run test:unit
+npm run lint
+npm run test
 npm run test:e2e
 ```
