@@ -579,6 +579,10 @@ External:
 - Start scripts support `--clean` for deterministic rebuilds:
   - `bash scripts/start.sh --clean`
   - `scripts\\start.bat --clean`
+- Start scripts support `--dummydata` to seed demo cards (about 13 cards) for the `user` board:
+  - `bash scripts/start.sh --dummydata`
+  - `scripts\\start.bat --dummydata`
+  - seeding is idempotent (skips if cards already exist for that user)
 - Structured output parsing is more fault-tolerant:
   - JSON candidate extraction/sanitization
   - repair pass for malformed AI output

@@ -10,6 +10,7 @@ services:
       - db_volume:/app/db
     environment:
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - DUMMY_DATA=${DUMMY_DATA:-0}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
       interval: 10s

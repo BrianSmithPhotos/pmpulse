@@ -26,7 +26,7 @@ For the MVP, this will run locally (in a docker container)
 - Use OpenRouter for the AI calls. An OPENROUTER_API_KEY is in .env in the project root
 - Use `openai/gpt-4.1-mini` as the default model (override with `OPENROUTER_MODEL` if needed)
 - Use SQLLite local database for the database, creating a new db if it doesn't exist
-- Start and Stop server scripts for Mac, PC, Linux in scripts/
+- Start and Stop server scripts for Mac, PC, Linux in scripts/ (supports `--clean` and `--dummydata` flags)
 
 ## Starting Point
 

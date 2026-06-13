@@ -11,8 +11,14 @@ from sqlalchemy.orm import sessionmaker
 from ai_routes import router as ai_router
 from chat_routes import router as chat_router
 from database import DEFAULT_DATABASE_URL, create_db_engine
+from kanban_service import seed_dummy_cards_for_user
 from kanban_routes import router as kanban_router
 from models import Base
+
+
+def _env_flag_enabled(name: str) -> bool:
+    value = os.getenv(name, "").strip().lower()
+    return value in {"1", "true", "yes", "on"}
 
 
 def create_app(database_url: str | None = None, static_dir: Path | None = None) -> FastAPI:
@@ -22,6 +28,12 @@ def create_app(database_url: str | None = None, static_dir: Path | None = None) 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         Base.metadata.create_all(bind=app.state.engine)
+        if _env_flag_enabled("DUMMY_DATA"):
+            db = app.state.session_local()
+            try:
+                seed_dummy_cards_for_user(db, username="user")
+            finally:
+                db.close()
         yield
 
     app = FastAPI(title="Project Management API", lifespan=lifespan)

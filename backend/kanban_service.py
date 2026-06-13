@@ -13,6 +13,32 @@ DEFAULT_COLUMNS = [
     ("done", "Done", 4),
 ]
 
+DUMMY_CARDS = {
+    "backlog": [
+        ("Define release scope", "Clarify MVP boundaries and non-goals."),
+        ("Draft risk log", "Capture top delivery risks and owners."),
+        ("Collect stakeholder feedback", "Summarize key asks from product and support."),
+    ],
+    "todo": [
+        ("Finalize API contracts", "Lock request/response shapes for current sprint."),
+        ("Write regression checklist", "List smoke-test paths for board and chat."),
+        ("Tune chat prompts", "Improve action consistency for move/edit/create flows."),
+    ],
+    "doing": [
+        ("Polish board UX", "Tighten spacing and states on card interactions."),
+        ("Stabilize chat retries", "Handle malformed provider responses safely."),
+        ("Verify session behavior", "Confirm login/logout and cookie handling."),
+    ],
+    "review": [
+        ("Review test coverage", "Confirm critical backend and frontend cases are covered."),
+        ("Review docker flow", "Validate start/stop scripts on clean environment."),
+    ],
+    "done": [
+        ("Initial Kanban MVP", "Core board and auth flow delivered."),
+        ("Backend API integration", "Persisted board operations connected end-to-end."),
+    ],
+}
+
 
 def clamp(value: int, min_value: int, max_value: int) -> int:
     if value < min_value:
@@ -72,6 +98,42 @@ def ensure_user_and_columns(db: Session, username: str) -> User:
         db.commit()
         db.refresh(user)
     return user
+
+
+def seed_dummy_cards_for_user(db: Session, username: str = "user") -> bool:
+    user = ensure_user_and_columns(db, username)
+
+    existing_cards = db.scalar(
+        select(func.count(KanbanCard.id))
+        .join(KanbanColumn, KanbanCard.column_id == KanbanColumn.id)
+        .where(KanbanColumn.user_id == user.id)
+    )
+    if (existing_cards or 0) > 0:
+        return False
+
+    columns = {
+        column.column_key: column
+        for column in db.scalars(
+            select(KanbanColumn).where(KanbanColumn.user_id == user.id)
+        ).all()
+    }
+    for column_key, cards in DUMMY_CARDS.items():
+        column = columns.get(column_key)
+        if column is None:
+            continue
+        for index, (title, details) in enumerate(cards):
+            db.add(
+                KanbanCard(
+                    id=str(uuid4()),
+                    column_id=column.id,
+                    title=title,
+                    details=details,
+                    card_order=index,
+                )
+            )
+
+    db.commit()
+    return True
 
 
 def get_column_for_user(db: Session, user_id: str, column_key: str) -> KanbanColumn | None:

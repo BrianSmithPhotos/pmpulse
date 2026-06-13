@@ -4,15 +4,42 @@ set -e
 echo "Building and starting Project Management App..."
 
 CLEAN_BUILD=0
-if [ "${1:-}" = "--clean" ]; then
-    CLEAN_BUILD=1
+DUMMY_DATA_FLAG=0
+for arg in "$@"; do
+    case "$arg" in
+        --clean)
+            CLEAN_BUILD=1
+            ;;
+        --dummydata)
+            DUMMY_DATA_FLAG=1
+            ;;
+        *)
+            echo "Unknown option: $arg"
+            echo "Usage: bash scripts/start.sh [--clean] [--dummydata]"
+            exit 1
+            ;;
+    esac
+done
+
+if [ "$CLEAN_BUILD" -eq 1 ]; then
     echo "Running clean build (removing frontend/out and backend/static)..."
 fi
-
 # Load environment variables from .env if it exists
 if [ -f .env ]; then
     export $(cat .env | grep -v '#' | xargs)
 fi
+
+if [ "$DUMMY_DATA_FLAG" -eq 1 ]; then
+    DUMMY_DATA=1
+else
+    DUMMY_DATA="${DUMMY_DATA:-0}"
+fi
+
+if [ "$DUMMY_DATA" -eq 1 ]; then
+    echo "Dummy data seeding enabled for demo user."
+fi
+
+export DUMMY_DATA
 
 if [ "$CLEAN_BUILD" -eq 1 ]; then
     rm -rf frontend/out
