@@ -356,50 +356,50 @@ npm run test:e2e  # E2E tests: chat triggers AI, board updates if AI decides
 **Goal**: Build a beautiful chat sidebar widget in the UI. Full AI chat support with real-time Kanban board updates based on AI decisions.
 
 ### Substeps
-- [ ] Create chat sidebar component (`src/components/ChatSidebar.tsx`):
+- [x] Create chat sidebar component (`src/components/ChatSidebar.tsx`):
   - Message display area (scrollable conversation history)
   - Input field for user messages
   - Send button with loading state
   - Visual distinction between user/AI messages
   - Beautiful styling with project color scheme
-- [ ] Create message component (`src/components/ChatMessage.tsx`):
+- [x] Create message component (`src/components/ChatMessage.tsx`):
   - Display sender (User/AI)
   - Format text with markdown support (optional)
   - Timestamp
-- [ ] Integrate chat sidebar into KanbanBoard layout:
+- [x] Integrate chat sidebar into KanbanBoard layout:
   - Add flexbox layout: board on left, chat on right
   - Responsive design (sidebar collapses on mobile)
-- [ ] Implement chat logic:
+- [x] Implement chat logic:
   - Send user message to `POST /api/chat`
   - Display AI response in chat
   - If AI returns Kanban updates, apply them to board
   - Board updates in real-time without page refresh
   - Optimistic UI: show message immediately, update board as AI responds
-- [ ] Add conversation history:
+- [x] Add conversation history:
   - Load previous messages on component mount
   - Store new messages persistently
   - Implement "clear chat" option
-- [ ] Add error handling:
+- [x] Add error handling:
   - Network errors display in chat
   - Show retry button for failed messages
-- [ ] Write comprehensive tests:
+- [x] Write comprehensive tests:
   - Component rendering and interaction
   - Message sending and receiving
   - Kanban board updates from AI
   - E2E tests with full chat flow
 
 ### Success Criteria
-- [ ] Chat sidebar displays beautifully next to Kanban board
-- [ ] User can type and send messages
-- [ ] AI responses appear in chat in real-time
-- [ ] Kanban board updates when AI decides to modify it
-- [ ] Updates happen without page refresh (real-time feel)
-- [ ] Conversation history persists across sessions
-- [ ] Mobile layout is responsive
-- [ ] Color scheme matches project spec
-- [ ] All interactions are smooth and responsive
-- [ ] All tests pass (unit, integration, E2E)
-- [ ] MVP is complete and production-ready
+- [x] Chat sidebar displays beautifully next to Kanban board
+- [x] User can type and send messages
+- [x] AI responses appear in chat in real-time
+- [x] Kanban board updates when AI decides to modify it
+- [x] Updates happen without page refresh (real-time feel)
+- [x] Conversation history persists across sessions
+- [x] Mobile layout is responsive
+- [x] Color scheme matches project spec
+- [x] All interactions are smooth and responsive
+- [x] All tests pass (unit, integration, E2E)
+- [x] MVP is complete and production-ready
 
 ### Tests
 ```bash

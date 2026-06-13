@@ -9,6 +9,9 @@ const updateCardMock = vi.fn();
 const deleteCardMock = vi.fn();
 const renameColumnMock = vi.fn();
 const moveCardMock = vi.fn();
+const fetchChatHistoryMock = vi.fn();
+const sendChatMessageMock = vi.fn();
+const clearChatHistoryMock = vi.fn();
 
 vi.mock("@/lib/api", () => ({
   ApiError: class ApiError extends Error {
@@ -25,6 +28,9 @@ vi.mock("@/lib/api", () => ({
   deleteCard: (...args: unknown[]) => deleteCardMock(...args),
   renameColumn: (...args: unknown[]) => renameColumnMock(...args),
   moveCard: (...args: unknown[]) => moveCardMock(...args),
+  fetchChatHistory: (...args: unknown[]) => fetchChatHistoryMock(...args),
+  sendChatMessage: (...args: unknown[]) => sendChatMessageMock(...args),
+  clearChatHistory: (...args: unknown[]) => clearChatHistoryMock(...args),
 }));
 
 function buildColumns() {
@@ -54,6 +60,9 @@ beforeEach(() => {
   deleteCardMock.mockReset();
   renameColumnMock.mockReset();
   moveCardMock.mockReset();
+  fetchChatHistoryMock.mockReset();
+  sendChatMessageMock.mockReset();
+  clearChatHistoryMock.mockReset();
 
   fetchKanbanMock.mockResolvedValue({
     user: { id: "u1", username: "user" },
@@ -86,6 +95,12 @@ beforeEach(() => {
     toColumnId: "todo",
     toIndex: 0,
   });
+  fetchChatHistoryMock.mockResolvedValue({ messages: [] });
+  sendChatMessageMock.mockResolvedValue({
+    ai_response: "No updates needed.",
+    kanban_updates: [],
+  });
+  clearChatHistoryMock.mockResolvedValue({ cleared: true });
 });
 
 describe("KanbanBoard", () => {
@@ -100,6 +115,7 @@ describe("KanbanBoard", () => {
       screen.getAllByTestId(/^column-(backlog|todo|doing|review|done)$/),
     ).toHaveLength(5);
     expect(fetchKanbanMock).toHaveBeenCalledWith("user");
+    expect(fetchChatHistoryMock).toHaveBeenCalledWith("user");
   });
 
   it("renames a column and persists on blur", async () => {
@@ -160,5 +176,31 @@ describe("KanbanBoard", () => {
       expect(deleteCardMock).toHaveBeenCalledWith("user", "card-1");
     });
     expect(screen.queryByText("Updated title")).not.toBeInTheDocument();
+  });
+
+  it("sends a chat message and applies AI board updates", async () => {
+    const user = userEvent.setup();
+    sendChatMessageMock.mockResolvedValueOnce({
+      ai_response: "I added a card in To Do.",
+      kanban_updates: [
+        {
+          action: "create_card",
+          target: { columnId: "todo", cardId: "ai-card-1" },
+          data: { title: "AI generated task", details: "From chat assistant" },
+        },
+      ],
+    });
+
+    render(<KanbanBoard username="user" />);
+    await screen.findByTestId("column-todo");
+
+    await user.type(screen.getByTestId("chat-input"), "Create a task");
+    await user.click(screen.getByTestId("chat-send"));
+
+    await waitFor(() => {
+      expect(sendChatMessageMock).toHaveBeenCalledWith("user", "Create a task");
+    });
+    expect(await screen.findByText("I added a card in To Do.")).toBeInTheDocument();
+    expect(screen.getByTestId("column-todo")).toHaveTextContent("AI generated task");
   });
 });

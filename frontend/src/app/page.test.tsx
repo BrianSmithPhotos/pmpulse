@@ -20,6 +20,9 @@ vi.mock("@/lib/api", () => ({
   deleteCard: vi.fn(),
   renameColumn: vi.fn(),
   moveCard: vi.fn(),
+  fetchChatHistory: vi.fn().mockResolvedValue({ messages: [] }),
+  sendChatMessage: vi.fn(),
+  clearChatHistory: vi.fn(),
 }));
 
 beforeEach(() => {

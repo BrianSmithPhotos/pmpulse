@@ -98,12 +98,51 @@ async def chat(
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
+@router.get("/chat/history")
+def get_chat_history(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    conversation = _get_latest_conversation(db, current_user)
+    if conversation is None:
+        return {"messages": []}
+
+    messages = db.scalars(
+        select(ConversationMessage)
+        .where(ConversationMessage.conversation_id == conversation.id)
+        .order_by(ConversationMessage.created_at, ConversationMessage.id)
+    ).all()
+    return {
+        "messages": [
+            {
+                "id": message.id,
+                "role": message.role,
+                "content": message.content,
+                "createdAt": message.created_at.isoformat()
+                if message.created_at is not None
+                else None,
+            }
+            for message in messages
+        ]
+    }
+
+
+@router.delete("/chat/history")
+def clear_chat_history(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    conversations = db.scalars(
+        select(Conversation).where(Conversation.user_id == current_user.id)
+    ).all()
+    for conversation in conversations:
+        db.delete(conversation)
+    db.commit()
+    return {"cleared": True}
+
+
 def _get_or_create_conversation(db: Session, user: User) -> Conversation:
-    conversation = db.scalar(
-        select(Conversation)
-        .where(Conversation.user_id == user.id)
-        .order_by(Conversation.updated_at.desc(), Conversation.created_at.desc())
-    )
+    conversation = _get_latest_conversation(db, user)
     if conversation is not None:
         return conversation
 
@@ -125,3 +164,11 @@ def _load_conversation_history(db: Session, conversation_id: str) -> list[dict[s
         .order_by(ConversationMessage.created_at, ConversationMessage.id)
     ).all()
     return [{"role": message.role, "content": message.content} for message in messages]
+
+
+def _get_latest_conversation(db: Session, user: User) -> Conversation | None:
+    return db.scalar(
+        select(Conversation)
+        .where(Conversation.user_id == user.id)
+        .order_by(Conversation.updated_at.desc(), Conversation.created_at.desc())
+    )

@@ -109,6 +109,17 @@ def test_chat_applies_updates_and_persists_history(tmp_path: Path):
             )
             assert second_chat.status_code == 200
 
+            history_response = client.get("/api/chat/history", headers={"x-user": "user"})
+            assert history_response.status_code == 200
+            history_messages = history_response.json()["messages"]
+            assert len(history_messages) == 4
+            assert [item["role"] for item in history_messages] == [
+                "user",
+                "assistant",
+                "user",
+                "assistant",
+            ]
+
         assert len(fake_client.calls) == 2
         second_call_messages = fake_client.calls[1]["messages"]
         assert any(
@@ -142,6 +153,70 @@ def test_chat_applies_updates_and_persists_history(tmp_path: Path):
                 "user",
                 "assistant",
             ]
+
+        with TestClient(app) as client:
+            clear_response = client.delete("/api/chat/history", headers={"x-user": "user"})
+            assert clear_response.status_code == 200
+            assert clear_response.json() == {"cleared": True}
+
+            history_after_clear = client.get("/api/chat/history", headers={"x-user": "user"})
+            assert history_after_clear.status_code == 200
+            assert history_after_clear.json()["messages"] == []
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_chat_history_is_user_scoped(tmp_path: Path):
+    db_path = tmp_path / "pm_test.db"
+    app = create_app(
+        database_url=f"sqlite:///{db_path}",
+        static_dir=tmp_path / "static-does-not-exist",
+    )
+    fake_client = FakeOpenRouterClient(
+        responses=[
+            {
+                "response": json.dumps(
+                    {"user_response": "Alice update", "kanban_updates": []}
+                ),
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 3}},
+            },
+            {
+                "response": json.dumps({"user_response": "Bob update", "kanban_updates": []}),
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 3}},
+            },
+        ]
+    )
+    app.dependency_overrides[get_openrouter_client] = lambda: fake_client
+
+    try:
+        with TestClient(app) as client:
+            alice_chat = client.post(
+                "/api/chat",
+                headers={"x-user": "alice"},
+                json={"user_message": "hello from alice"},
+            )
+            bob_chat = client.post(
+                "/api/chat",
+                headers={"x-user": "bob"},
+                json={"user_message": "hello from bob"},
+            )
+            assert alice_chat.status_code == 200
+            assert bob_chat.status_code == 200
+
+            alice_history = client.get("/api/chat/history", headers={"x-user": "alice"})
+            bob_history = client.get("/api/chat/history", headers={"x-user": "bob"})
+            assert alice_history.status_code == 200
+            assert bob_history.status_code == 200
+
+            alice_messages = alice_history.json()["messages"]
+            bob_messages = bob_history.json()["messages"]
+
+            assert any(message["content"] == "hello from alice" for message in alice_messages)
+            assert all(message["content"] != "hello from bob" for message in alice_messages)
+            assert any(message["content"] == "hello from bob" for message in bob_messages)
+            assert all(message["content"] != "hello from alice" for message in bob_messages)
     finally:
         app.dependency_overrides.clear()
 

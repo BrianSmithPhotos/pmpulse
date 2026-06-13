@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, createCard, fetchKanban, moveCard, renameColumn } from "./api";
+import {
+  ApiError,
+  clearChatHistory,
+  createCard,
+  fetchChatHistory,
+  fetchKanban,
+  moveCard,
+  renameColumn,
+  sendChatMessage,
+} from "./api";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -107,5 +116,52 @@ describe("api client", () => {
 
     await expect(fetchKanban("user")).rejects.toBeInstanceOf(ApiError);
     await expect(fetchKanban("user")).rejects.toMatchObject({ status: 0 });
+  });
+
+  it("calls chat endpoints with expected payload", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          ai_response: "Done.",
+          kanban_updates: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          messages: [{ id: "m1", role: "assistant", content: "Hello", createdAt: null }],
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ cleared: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const chatResponse = await sendChatMessage("user", "Hello");
+    const historyResponse = await fetchChatHistory("user");
+    await clearChatHistory("user");
+
+    expect(chatResponse.ai_response).toBe("Done.");
+    expect(historyResponse.messages).toHaveLength(1);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/chat",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ user_message: "Hello" }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/chat/history",
+      expect.objectContaining({
+        method: "GET",
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/chat/history",
+      expect.objectContaining({
+        method: "DELETE",
+      }),
+    );
   });
 });

@@ -20,6 +20,13 @@ type BoardState = {
   columns: BoardColumn[];
 };
 
+type ChatHistoryMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+};
+
 function cloneBoardState(board: BoardState): BoardState {
   return {
     user: { ...board.user },
@@ -136,6 +143,28 @@ async function fulfillJson(route: Route, payload: unknown, status = 200) {
 
 async function installKanbanApiMock(page: Page) {
   const boardsByUser = new Map<string, BoardState>();
+  const chatHistoryByUser = new Map<string, ChatHistoryMessage[]>();
+  let messageCounter = 0;
+
+  function nextMessageId(): string {
+    messageCounter += 1;
+    return `message-${messageCounter}`;
+  }
+
+  function appendChatMessage(
+    username: string,
+    role: "user" | "assistant",
+    content: string,
+  ): void {
+    const history = chatHistoryByUser.get(username) ?? [];
+    history.push({
+      id: nextMessageId(),
+      role,
+      content,
+      createdAt: new Date().toISOString(),
+    });
+    chatHistoryByUser.set(username, history);
+  }
 
   await page.route("**/api/kanban**", async (route) => {
     const request = route.request();
@@ -241,6 +270,74 @@ async function installKanbanApiMock(page: Page) {
         cardId: card.id,
         toColumnId: destination.id,
         toIndex,
+      });
+      return;
+    }
+
+    await fulfillJson(route, { detail: "Not Found" }, 404);
+  });
+
+  await page.route("**/api/chat**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const method = request.method();
+    const username = request.headers()["x-user"] || "user";
+    const board = getOrCreateBoard(boardsByUser, username);
+
+    if (method === "GET" && path === "/api/chat/history") {
+      await fulfillJson(route, { messages: chatHistoryByUser.get(username) ?? [] });
+      return;
+    }
+
+    if (method === "DELETE" && path === "/api/chat/history") {
+      chatHistoryByUser.set(username, []);
+      await fulfillJson(route, { cleared: true });
+      return;
+    }
+
+    if (method === "POST" && path === "/api/chat") {
+      const payload = request.postDataJSON() as { user_message?: string };
+      const userMessage = payload.user_message?.trim() ?? "";
+      if (!userMessage) {
+        await fulfillJson(route, { detail: "user_message cannot be empty." }, 400);
+        return;
+      }
+
+      appendChatMessage(username, "user", userMessage);
+
+      const updates: Array<{
+        action: "create_card";
+        target: { columnId: string; cardId: string };
+        data: { title: string; details: string };
+      }> = [];
+      let aiResponse = "I reviewed your board and no updates are needed.";
+
+      if (/create/i.test(userMessage) && /(to do|todo)/i.test(userMessage)) {
+        const titleMatch = userMessage.match(/(?:called|titled)\s+"([^"]+)"/i);
+        const title = titleMatch?.[1] ?? "AI follow-up task";
+        const details = "Created from chat assistant request.";
+        const card: BoardCard = {
+          id: nextCardId(board),
+          title,
+          details,
+        };
+        const todo = board.columns.find((column) => column.id === "todo");
+        if (todo) {
+          todo.cards.push(card);
+          updates.push({
+            action: "create_card",
+            target: { columnId: "todo", cardId: card.id },
+            data: { title, details },
+          });
+          aiResponse = `I created "${title}" in To Do.`;
+        }
+      }
+
+      appendChatMessage(username, "assistant", aiResponse);
+      await fulfillJson(route, {
+        ai_response: aiResponse,
+        kanban_updates: updates,
       });
       return;
     }
@@ -364,5 +461,26 @@ test.describe("Kanban MVP", () => {
     await page.reload();
     await expect(page.getByTestId("board-title")).toHaveText("Project Pulse");
     await expect(page.getByTestId("column-backlog")).toContainText("Persistence check");
+  });
+
+  test("sends chat message and applies AI updates in real time", async ({ page }) => {
+    await page.goto("/");
+    await login(page);
+
+    await page
+      .getByTestId("chat-input")
+      .fill('Please create a card called "AI chat task" in To Do.');
+    await page.getByTestId("chat-send").click();
+
+    await expect(page.getByTestId("chat-messages")).toContainText(
+      'I created "AI chat task" in To Do.',
+    );
+    await expect(page.getByTestId("column-todo")).toContainText("AI chat task");
+
+    await page.reload();
+    await expect(page.getByTestId("chat-messages")).toContainText(
+      'I created "AI chat task" in To Do.',
+    );
+    await expect(page.getByTestId("column-todo")).toContainText("AI chat task");
   });
 });

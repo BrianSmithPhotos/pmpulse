@@ -30,6 +30,7 @@ import {
 } from "react";
 import {
   ApiError,
+  type ChatUpdate,
   createCard,
   deleteCard,
   fetchKanban,
@@ -37,6 +38,8 @@ import {
   renameColumn as renameColumnRequest,
   updateCard as updateCardRequest,
 } from "@/lib/api";
+import { ChatSidebar } from "@/components/ChatSidebar";
+import { applyChatKanbanUpdates } from "@/lib/chat";
 import {
   addCardToColumn,
   deleteCardFromColumn,
@@ -550,6 +553,28 @@ export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
     }
   };
 
+  const handleApplyChatUpdates = (updates: ChatUpdate[]) => {
+    if (updates.length === 0) {
+      return;
+    }
+    setColumns((previous) => applyChatKanbanUpdates(previous, updates));
+    setColumnNames((previous) => {
+      const next = { ...previous };
+      for (const update of updates) {
+        if (update.action !== "rename_column") {
+          continue;
+        }
+        const columnId = update.target.columnId;
+        const newName = update.data.newName?.trim();
+        if (!columnId || !newName) {
+          continue;
+        }
+        next[columnId] = newName;
+      }
+      return next;
+    });
+  };
+
   const handleDragStart = (event: DragStartEvent) => {
     setActiveCardId(String(event.active.id));
     setDropIndicator(null);
@@ -740,195 +765,204 @@ export function KanbanBoard({ onLogout, username }: KanbanBoardProps) {
 
   return (
     <main className="appShell">
-      <section className="boardHeader">
-        <div className="boardHeaderTop">
-          <p className="eyebrow">
-            Single Board MVP
-            {username ? ` · ${username}` : ""}
-          </p>
-          {onLogout ? (
-            <button
-              type="button"
-              className="secondaryButton"
-              data-testid="logout-button"
-              onClick={onLogout}
-            >
-              Log out
-            </button>
-          ) : null}
-        </div>
-        <h1 data-testid="board-title">Project Pulse</h1>
-        <p>
-          A focused, one-board Kanban with five fixed workflow columns and
-          smooth card movement.
-        </p>
-      </section>
-
-      {toastMessage ? (
-        <p className="toastMessage" role="status" data-testid="board-toast">
-          {toastMessage}
-        </p>
-      ) : null}
-
-      {loadError ? (
-        <section className="boardError" data-testid="board-load-error">
-          <p>{loadError}</p>
-          <button
-            type="button"
-            className="secondaryButton"
-            data-testid="board-retry"
-            onClick={() => {
-              void loadBoard();
-            }}
-          >
-            Retry
-          </button>
-        </section>
-      ) : null}
-
-      {loading ? (
-        <section className="boardLoading" data-testid="board-loading">
-          Loading board...
-        </section>
-      ) : null}
-
-      {!loading && !loadError ? (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCorners}
-          onDragStart={handleDragStart}
-          onDragOver={handleDragOver}
-          onDragMove={handleDragMove}
-          onDragEnd={handleDragEnd}
-          onDragCancel={() => {
-            setActiveCardId(null);
-            setHoveredColumnId(null);
-            setDropIndicator(null);
-          }}
-        >
-          <section className="boardGrid" aria-label="Kanban board">
-            {columns.map((column) => (
-              <article
-                key={column.id}
-                className={`kanbanColumn ${
-                  activeCardId ? "kanbanColumnDropCandidate" : ""
-                } ${
-                  hoveredColumnId === column.id ? "kanbanColumnDropTarget" : ""
-                }`}
-                data-testid={`column-${column.id}`}
-              >
-                <header className="columnHeader">
-                  <input
-                    className="columnNameInput"
-                    value={column.name}
-                    data-testid={`column-name-${column.id}`}
-                    onChange={(event) =>
-                      handleRenameColumnInput(column.id, event.target.value)
-                    }
-                    onBlur={() => {
-                      void handlePersistColumnRename(column.id);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        event.currentTarget.blur();
-                      }
-                    }}
-                  />
-                  <p className="columnMeta">
-                    <span>{column.cards.length}</span> cards
-                  </p>
-                </header>
-
-                <SortableContext
-                  items={column.cards.map((card) => card.id)}
-                  strategy={verticalListSortingStrategy}
+      <div className="boardLayout">
+        <section className="boardMain">
+          <section className="boardHeader">
+            <div className="boardHeaderTop">
+              <p className="eyebrow">
+                Single Board MVP
+                {username ? ` · ${username}` : ""}
+              </p>
+              {onLogout ? (
+                <button
+                  type="button"
+                  className="secondaryButton"
+                  data-testid="logout-button"
+                  onClick={onLogout}
                 >
-                  <ColumnDropZone columnId={column.id}>
-                    {column.cards.map((card, index) => (
-                      <Fragment key={card.id}>
-                        {renderDropSlot(column.id, index)}
-                        <SortableCard
-                          card={card}
-                          isEditing={editingCardId === card.id}
-                          editDraft={editingCardId === card.id ? editDraft : null}
-                          onStartEdit={handleStartEditCard}
-                          onEditDraftChange={(field, value) => {
-                            setEditDraft((previous) =>
-                              previous ? { ...previous, [field]: value } : previous,
-                            );
-                          }}
-                          onSaveEdit={handleSaveCardEdit}
-                          onCancelEdit={() => {
-                            setEditingCardId(null);
-                            setEditDraft(null);
-                          }}
-                          onDelete={(cardId) => void handleDeleteCard(column.id, cardId)}
-                        />
-                      </Fragment>
-                    ))}
-                    {renderDropSlot(column.id, column.cards.length)}
-                    {column.cards.length === 0 ? (
-                      <p className="emptyState">Drop cards here</p>
-                    ) : null}
-                  </ColumnDropZone>
-                </SortableContext>
-
-                <form
-                  className="cardComposer"
-                  onSubmit={(event) => {
-                    void handleAddCard(event, column.id);
-                  }}
-                >
-                  <label className="srOnly" htmlFor={`title-${column.id}`}>
-                    Card title
-                  </label>
-                  <input
-                    id={`title-${column.id}`}
-                    placeholder="Card title"
-                    value={drafts[column.id]?.title ?? ""}
-                    data-testid={`add-title-${column.id}`}
-                    onChange={(event) =>
-                      handleDraftChange(column.id, "title", event.target.value)
-                    }
-                  />
-                  <label className="srOnly" htmlFor={`details-${column.id}`}>
-                    Card details
-                  </label>
-                  <textarea
-                    id={`details-${column.id}`}
-                    rows={2}
-                    placeholder="Card details"
-                    value={drafts[column.id]?.details ?? ""}
-                    data-testid={`add-details-${column.id}`}
-                    onChange={(event) =>
-                      handleDraftChange(column.id, "details", event.target.value)
-                    }
-                  />
-                  <button
-                    type="submit"
-                    className="primaryButton"
-                    data-testid={`add-card-${column.id}`}
-                  >
-                    Add card
-                  </button>
-                </form>
-              </article>
-            ))}
+                  Log out
+                </button>
+              ) : null}
+            </div>
+            <h1 data-testid="board-title">Project Pulse</h1>
+            <p>
+              A focused, one-board Kanban with five fixed workflow columns and
+              smooth card movement.
+            </p>
           </section>
 
-          <DragOverlay>
-            {activeCard ? (
-              <article className="kanbanCard overlayCard">
-                <header className="kanbanCardHeader">
-                  <h3>{activeCard.title}</h3>
-                </header>
-                <p>{activeCard.details}</p>
-              </article>
-            ) : null}
-          </DragOverlay>
-        </DndContext>
-      ) : null}
+          {toastMessage ? (
+            <p className="toastMessage" role="status" data-testid="board-toast">
+              {toastMessage}
+            </p>
+          ) : null}
+
+          {loadError ? (
+            <section className="boardError" data-testid="board-load-error">
+              <p>{loadError}</p>
+              <button
+                type="button"
+                className="secondaryButton"
+                data-testid="board-retry"
+                onClick={() => {
+                  void loadBoard();
+                }}
+              >
+                Retry
+              </button>
+            </section>
+          ) : null}
+
+          {loading ? (
+            <section className="boardLoading" data-testid="board-loading">
+              Loading board...
+            </section>
+          ) : null}
+
+          {!loading && !loadError ? (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCorners}
+              onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
+              onDragMove={handleDragMove}
+              onDragEnd={handleDragEnd}
+              onDragCancel={() => {
+                setActiveCardId(null);
+                setHoveredColumnId(null);
+                setDropIndicator(null);
+              }}
+            >
+              <section className="boardGrid" aria-label="Kanban board">
+                {columns.map((column) => (
+                  <article
+                    key={column.id}
+                    className={`kanbanColumn ${
+                      activeCardId ? "kanbanColumnDropCandidate" : ""
+                    } ${
+                      hoveredColumnId === column.id ? "kanbanColumnDropTarget" : ""
+                    }`}
+                    data-testid={`column-${column.id}`}
+                  >
+                    <header className="columnHeader">
+                      <input
+                        className="columnNameInput"
+                        value={column.name}
+                        data-testid={`column-name-${column.id}`}
+                        onChange={(event) =>
+                          handleRenameColumnInput(column.id, event.target.value)
+                        }
+                        onBlur={() => {
+                          void handlePersistColumnRename(column.id);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            event.currentTarget.blur();
+                          }
+                        }}
+                      />
+                      <p className="columnMeta">
+                        <span>{column.cards.length}</span> cards
+                      </p>
+                    </header>
+
+                    <SortableContext
+                      items={column.cards.map((card) => card.id)}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <ColumnDropZone columnId={column.id}>
+                        {column.cards.map((card, index) => (
+                          <Fragment key={card.id}>
+                            {renderDropSlot(column.id, index)}
+                            <SortableCard
+                              card={card}
+                              isEditing={editingCardId === card.id}
+                              editDraft={editingCardId === card.id ? editDraft : null}
+                              onStartEdit={handleStartEditCard}
+                              onEditDraftChange={(field, value) => {
+                                setEditDraft((previous) =>
+                                  previous ? { ...previous, [field]: value } : previous,
+                                );
+                              }}
+                              onSaveEdit={handleSaveCardEdit}
+                              onCancelEdit={() => {
+                                setEditingCardId(null);
+                                setEditDraft(null);
+                              }}
+                              onDelete={(cardId) => void handleDeleteCard(column.id, cardId)}
+                            />
+                          </Fragment>
+                        ))}
+                        {renderDropSlot(column.id, column.cards.length)}
+                        {column.cards.length === 0 ? (
+                          <p className="emptyState">Drop cards here</p>
+                        ) : null}
+                      </ColumnDropZone>
+                    </SortableContext>
+
+                    <form
+                      className="cardComposer"
+                      onSubmit={(event) => {
+                        void handleAddCard(event, column.id);
+                      }}
+                    >
+                      <label className="srOnly" htmlFor={`title-${column.id}`}>
+                        Card title
+                      </label>
+                      <input
+                        id={`title-${column.id}`}
+                        placeholder="Card title"
+                        value={drafts[column.id]?.title ?? ""}
+                        data-testid={`add-title-${column.id}`}
+                        onChange={(event) =>
+                          handleDraftChange(column.id, "title", event.target.value)
+                        }
+                      />
+                      <label className="srOnly" htmlFor={`details-${column.id}`}>
+                        Card details
+                      </label>
+                      <textarea
+                        id={`details-${column.id}`}
+                        rows={2}
+                        placeholder="Card details"
+                        value={drafts[column.id]?.details ?? ""}
+                        data-testid={`add-details-${column.id}`}
+                        onChange={(event) =>
+                          handleDraftChange(column.id, "details", event.target.value)
+                        }
+                      />
+                      <button
+                        type="submit"
+                        className="primaryButton"
+                        data-testid={`add-card-${column.id}`}
+                      >
+                        Add card
+                      </button>
+                    </form>
+                  </article>
+                ))}
+              </section>
+
+              <DragOverlay>
+                {activeCard ? (
+                  <article className="kanbanCard overlayCard">
+                    <header className="kanbanCardHeader">
+                      <h3>{activeCard.title}</h3>
+                    </header>
+                    <p>{activeCard.details}</p>
+                  </article>
+                ) : null}
+              </DragOverlay>
+            </DndContext>
+          ) : null}
+        </section>
+
+        <ChatSidebar
+          username={currentUsername}
+          onApplyKanbanUpdates={handleApplyChatUpdates}
+        />
+      </div>
     </main>
   );
 }

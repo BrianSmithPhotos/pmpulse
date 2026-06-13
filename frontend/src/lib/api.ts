@@ -31,6 +31,28 @@ export type UpdateCardInput = {
   details?: string;
 };
 
+export type ChatUpdate = {
+  action: "create_card" | "edit_card" | "delete_card" | "move_card" | "rename_column";
+  target: {
+    columnId?: string;
+    cardId?: string;
+  };
+  data: {
+    title?: string;
+    details?: string;
+    toColumnId?: string;
+    toIndex?: number;
+    newName?: string;
+  };
+};
+
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  createdAt: string | null;
+};
+
 type ApiRequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   username: string;
@@ -59,6 +81,15 @@ type MoveCardResponse = {
   cardId: string;
   toColumnId: string;
   toIndex: number;
+};
+
+type ChatResponse = {
+  ai_response: string;
+  kanban_updates: ChatUpdate[];
+};
+
+type ChatHistoryResponse = {
+  messages: ChatMessage[];
 };
 
 function isRetryableStatus(status: number): boolean {
@@ -197,5 +228,30 @@ export async function moveCard(
     method: "PATCH",
     username,
     body: { toColumnId, toIndex },
+  });
+}
+
+export async function sendChatMessage(
+  username: string,
+  userMessage: string,
+): Promise<ChatResponse> {
+  return apiRequest<ChatResponse>("/api/chat", {
+    method: "POST",
+    username,
+    body: { user_message: userMessage },
+  });
+}
+
+export async function fetchChatHistory(username: string): Promise<ChatHistoryResponse> {
+  return apiRequest<ChatHistoryResponse>("/api/chat/history", {
+    method: "GET",
+    username,
+  });
+}
+
+export async function clearChatHistory(username: string): Promise<void> {
+  await apiRequest("/api/chat/history", {
+    method: "DELETE",
+    username,
   });
 }
