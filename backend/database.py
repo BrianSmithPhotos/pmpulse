@@ -1,9 +1,7 @@
 import os
-from collections.abc import Generator
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session, sessionmaker
 
 
 DEFAULT_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///db/pm.db")
@@ -22,15 +20,3 @@ def create_db_engine(database_url: str) -> Engine:
             cursor.close()
 
     return engine
-
-
-engine = create_db_engine(DEFAULT_DATABASE_URL)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
-
-
-def get_db() -> Generator[Session, None, None]:
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()

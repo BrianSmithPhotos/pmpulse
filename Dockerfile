@@ -2,9 +2,11 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+RUN pip install --no-cache-dir uv
+
 # Copy backend code
 COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN uv pip install --system --no-cache -r requirements.txt
 
 # Copy frontend static files (will be built in docker-compose or pre-built)
 COPY backend/static ./static

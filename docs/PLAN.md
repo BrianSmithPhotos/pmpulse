@@ -202,8 +202,8 @@ npm run test:e2e  # E2E tests: login flow, access board, logout
 ### Tests
 ```bash
 # In backend/
-pytest tests/test_kanban_api.py -v  # API endpoint tests
-pytest tests/test_database.py -v    # Database persistence tests
+uv run --with-requirements requirements.txt python -m pytest tests/test_kanban_api.py -v  # API endpoint tests
+uv run --with-requirements requirements.txt python -m pytest tests/test_database.py -v    # Database persistence tests
 curl http://localhost:8000/api/kanban  # Manual API test (requires login session)
 ```
 
