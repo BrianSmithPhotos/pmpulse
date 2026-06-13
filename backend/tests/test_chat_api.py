@@ -233,6 +233,11 @@ def test_chat_rejects_malformed_ai_output(tmp_path: Path):
                 "response": "not-json",
                 "model": "openai/gpt-oss-120b:free",
                 "raw": {"usage": {"total_tokens": 4}},
+            },
+            {
+                "response": "still-not-json",
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 2}},
             }
         ]
     )
@@ -247,6 +252,217 @@ def test_chat_rejects_malformed_ai_output(tmp_path: Path):
             )
             assert response.status_code == 502
             assert "malformed" in response.json()["detail"].lower()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_chat_recovers_from_malformed_ai_output_with_repair(tmp_path: Path):
+    db_path = tmp_path / "pm_test.db"
+    app = create_app(
+        database_url=f"sqlite:///{db_path}",
+        static_dir=tmp_path / "static-does-not-exist",
+    )
+    fake_client = FakeOpenRouterClient(
+        responses=[
+            {
+                "response": '{"user_response":"I added it","kanban_updates":[}',
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 4}},
+            },
+            {
+                "response": json.dumps(
+                    {
+                        "user_response": "I added a card to To Do.",
+                        "kanban_updates": [
+                            {
+                                "action": "create_card",
+                                "target": {"columnId": "todo", "cardId": None},
+                                "data": {
+                                    "title": "Recovered update",
+                                    "details": "repair pass",
+                                    "toColumnId": None,
+                                    "toIndex": None,
+                                    "newName": None,
+                                },
+                            }
+                        ],
+                    }
+                ),
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 5}},
+            },
+        ]
+    )
+    app.dependency_overrides[get_openrouter_client] = lambda: fake_client
+
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/chat",
+                headers={"x-user": "user"},
+                json={"user_message": "Create a card called Recovered update in To Do"},
+            )
+            assert response.status_code == 200
+            payload = response.json()
+            assert payload["kanban_updates"][0]["action"] == "create_card"
+
+            board = client.get("/api/kanban", headers={"x-user": "user"})
+            assert board.status_code == 200
+            todo = next(column for column in board.json()["columns"] if column["id"] == "todo")
+            assert any(card["title"] == "Recovered update" for card in todo["cards"])
+
+        assert len(fake_client.calls) == 2
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_chat_rejects_update_request_when_ai_returns_no_updates(tmp_path: Path):
+    db_path = tmp_path / "pm_test.db"
+    app = create_app(
+        database_url=f"sqlite:///{db_path}",
+        static_dir=tmp_path / "static-does-not-exist",
+    )
+    fake_client = FakeOpenRouterClient(
+        responses=[
+            {
+                "response": json.dumps(
+                    {
+                        "user_response": "Done, I created that card for you.",
+                        "kanban_updates": [],
+                    }
+                ),
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 4}},
+            },
+            {
+                "response": json.dumps(
+                    {
+                        "user_response": "I added the card to To Do.",
+                        "kanban_updates": [],
+                    }
+                ),
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 4}},
+            }
+        ]
+    )
+    app.dependency_overrides[get_openrouter_client] = lambda: fake_client
+
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/chat",
+                headers={"x-user": "user"},
+                json={"user_message": "Create a card called Missing update in To Do"},
+            )
+            assert response.status_code == 502
+            assert "claimed board changes" in response.json()["detail"].lower()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_chat_allows_clarifying_response_without_updates(tmp_path: Path):
+    db_path = tmp_path / "pm_test.db"
+    app = create_app(
+        database_url=f"sqlite:///{db_path}",
+        static_dir=tmp_path / "static-does-not-exist",
+    )
+    fake_client = FakeOpenRouterClient(
+        responses=[
+            {
+                "response": json.dumps(
+                    {
+                        "user_response": "I need the card title before I can create it.",
+                        "kanban_updates": [],
+                    }
+                ),
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 4}},
+            },
+            {
+                "response": json.dumps(
+                    {
+                        "user_response": "What title should I use for the new card?",
+                        "kanban_updates": [],
+                    }
+                ),
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 5}},
+            },
+        ]
+    )
+    app.dependency_overrides[get_openrouter_client] = lambda: fake_client
+
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/chat",
+                headers={"x-user": "user"},
+                json={"user_message": "Create a card in To Do"},
+            )
+            assert response.status_code == 200
+            payload = response.json()
+            assert payload["kanban_updates"] == []
+            assert "title" in payload["ai_response"].lower()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_chat_retries_and_applies_updates_after_empty_first_pass(tmp_path: Path):
+    db_path = tmp_path / "pm_test.db"
+    app = create_app(
+        database_url=f"sqlite:///{db_path}",
+        static_dir=tmp_path / "static-does-not-exist",
+    )
+    fake_client = FakeOpenRouterClient(
+        responses=[
+            {
+                "response": json.dumps(
+                    {
+                        "user_response": "Sure, working on it.",
+                        "kanban_updates": [],
+                    }
+                ),
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 4}},
+            },
+            {
+                "response": json.dumps(
+                    {
+                        "user_response": "Created the card in To Do.",
+                        "kanban_updates": [
+                            {
+                                "action": "create_card",
+                                "target": {"columnId": "todo", "cardId": None},
+                                "data": {
+                                    "title": "Retry success",
+                                    "details": "",
+                                    "toColumnId": None,
+                                    "toIndex": None,
+                                    "newName": None,
+                                },
+                            }
+                        ],
+                    }
+                ),
+                "model": "openai/gpt-oss-120b:free",
+                "raw": {"usage": {"total_tokens": 6}},
+            },
+        ]
+    )
+    app.dependency_overrides[get_openrouter_client] = lambda: fake_client
+
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/chat",
+                headers={"x-user": "user"},
+                json={"user_message": "Create a card called Retry success in To Do"},
+            )
+            assert response.status_code == 200
+            payload = response.json()
+            assert payload["kanban_updates"]
+            assert payload["kanban_updates"][0]["action"] == "create_card"
     finally:
         app.dependency_overrides.clear()
 

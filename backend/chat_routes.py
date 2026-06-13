@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import timedelta
 from uuid import uuid4
 
@@ -8,10 +9,12 @@ from sqlalchemy.orm import Session
 
 from ai_handler import (
     AIHandlerError,
+    assistant_response_claims_board_changes,
     apply_kanban_updates,
     generate_structured_chat_response,
     load_kanban_state_for_user,
     now_utc_naive,
+    user_message_requests_kanban_updates,
 )
 from deps import get_current_user, get_db
 from models import Conversation, ConversationMessage, User
@@ -24,6 +27,7 @@ from openrouter import (
 from schemas import ChatRequest
 
 router = APIRouter(prefix="/api", tags=["chat"])
+logger = logging.getLogger("uvicorn.error")
 
 
 def get_openrouter_client() -> OpenRouterClient:
@@ -54,8 +58,40 @@ async def chat(
             conversation_history=history,
             user_message=user_message,
         )
-
+        total_tokens = int(ai_result.get("total_tokens", 0))
         parsed = ai_result["parsed"]
+        requested_updates = user_message_requests_kanban_updates(user_message)
+        if requested_updates and not parsed.kanban_updates:
+            logger.warning(
+                "chat.missing_updates_first_pass user=%s message=%s response=%s",
+                current_user.username,
+                user_message[:200],
+                parsed.user_response[:200],
+            )
+            retry_result = await generate_structured_chat_response(
+                client=client,
+                kanban_state=kanban_state,
+                conversation_history=history,
+                user_message=user_message,
+                require_mutation_updates=True,
+            )
+            ai_result = retry_result
+            total_tokens += int(retry_result.get("total_tokens", 0))
+            parsed = retry_result["parsed"]
+
+        if requested_updates and not parsed.kanban_updates and assistant_response_claims_board_changes(
+            parsed.user_response
+        ):
+            logger.warning(
+                "chat.claimed_change_without_updates user=%s message=%s response=%s",
+                current_user.username,
+                user_message[:200],
+                parsed.user_response[:200],
+            )
+            raise AIHandlerError(
+                "AI claimed board changes but returned no kanban_updates."
+            )
+
         applied_updates = apply_kanban_updates(db, current_user, parsed.kanban_updates)
 
         user_created_at = now_utc_naive()
@@ -85,7 +121,7 @@ async def chat(
         )
 
         conversation.ai_model = str(ai_result.get("model") or DEFAULT_OPENROUTER_MODEL)
-        conversation.tokens_used += int(ai_result.get("total_tokens", 0))
+        conversation.tokens_used += total_tokens
         conversation.updated_at = now_utc_naive()
 
         db.commit()

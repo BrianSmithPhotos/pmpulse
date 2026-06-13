@@ -310,6 +310,20 @@ body {
   font-size: 0.78rem;
 }
 
+.chatErrorRow {
+  margin-top: 0.48rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.chatErrorRow .chatError {
+  margin-top: 0;
+}
+
+.chatErrorRow .secondaryButton {
+  width: fit-content;
+}
+
 .boardGrid {
   display: grid;
   grid-template-columns: repeat(5, minmax(240px, 1fr));

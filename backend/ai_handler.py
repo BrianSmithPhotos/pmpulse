@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
@@ -25,6 +26,36 @@ SUPPORTED_ACTIONS = (
     "rename_column",
 )
 
+COLUMN_KEY_ALIASES = {
+    "backlog": "backlog",
+    "to do": "todo",
+    "todo": "todo",
+    "in progress": "doing",
+    "doing": "doing",
+    "review": "review",
+    "done": "done",
+}
+
+MUTATION_INTENT_VERB_PATTERN = re.compile(
+    r"\b(create|add|insert|edit|update|rename|move|delete|remove|reorder)\b",
+    flags=re.IGNORECASE,
+)
+
+MUTATION_TARGET_PATTERN = re.compile(
+    r"\b(card|cards|column|columns|board|backlog|todo|to do|doing|in progress|review|done)\b",
+    flags=re.IGNORECASE,
+)
+
+CHANGE_CLAIM_VERB_PATTERN = re.compile(
+    r"\b(created|added|inserted|edited|updated|renamed|moved|deleted|removed|reordered|applied)\b",
+    flags=re.IGNORECASE,
+)
+
+NO_CHANGE_PATTERN = re.compile(
+    r"\b(no changes?|did not|didn't|cannot|can't|unable|could not)\b",
+    flags=re.IGNORECASE,
+)
+
 SYSTEM_INSTRUCTIONS = """
 You are a project management assistant for a Kanban board.
 Return ONLY strict JSON that matches the schema.
@@ -48,6 +79,20 @@ If the user explicitly asks to create, edit, delete, move, or rename cards/colum
 you MUST include matching kanban_updates.
 
 Return no markdown, no prose outside JSON.
+""".strip()
+
+REPAIR_SYSTEM_INSTRUCTIONS = """
+You repair malformed JSON for a Kanban assistant.
+Return ONLY strict JSON that matches the required schema.
+Do not include markdown or any extra text.
+""".strip()
+
+MUTATION_RETRY_SYSTEM_INSTRUCTIONS = """
+The user requested board changes.
+If the request is actionable, kanban_updates must include matching actions.
+If required details are missing, user_response must ask a clarifying question
+and kanban_updates must be an empty array.
+Never claim a change was completed unless kanban_updates includes that change.
 """.strip()
 
 
@@ -100,31 +145,38 @@ def parse_structured_ai_output(raw_text: str) -> AIChatStructuredOutput:
     if not text:
         raise AIHandlerError("AI returned an empty response.")
 
-    candidate = _parse_json_text(text)
-    if candidate is None:
-        extracted = _extract_json_object(text)
-        if extracted is None:
-            raise AIHandlerError("AI returned malformed JSON output.")
-        candidate = _parse_json_text(extracted)
+    last_validation_error: ValidationError | None = None
+    for candidate_text in _iter_json_candidates(text):
+        parsed_candidate = _parse_json_text(candidate_text)
+        if parsed_candidate is None:
+            sanitized = _sanitize_json_text(candidate_text)
+            parsed_candidate = _parse_json_text(sanitized)
+        if parsed_candidate is None:
+            continue
 
-    if candidate is None:
-        raise AIHandlerError("AI returned malformed JSON output.")
+        try:
+            parsed = AIChatStructuredOutput.model_validate(parsed_candidate)
+        except ValidationError as exc:
+            last_validation_error = exc
+            continue
 
-    try:
-        parsed = AIChatStructuredOutput.model_validate(candidate)
-    except ValidationError as exc:
-        raise AIHandlerError(f"AI output failed schema validation: {exc}") from exc
+        if not parsed.user_response.strip():
+            raise AIHandlerError("AI returned an empty user_response.")
 
-    if not parsed.user_response.strip():
-        raise AIHandlerError("AI returned an empty user_response.")
+        return parsed
 
-    return parsed
+    if last_validation_error is not None:
+        raise AIHandlerError(
+            f"AI output failed schema validation: {last_validation_error}"
+        ) from last_validation_error
+    raise AIHandlerError("AI returned malformed JSON output.")
 
 
 def build_ai_messages(
     kanban_state: list[dict[str, Any]],
     conversation_history: list[dict[str, str]],
     user_message: str,
+    require_mutation_updates: bool = False,
 ) -> list[dict[str, str]]:
     history_messages = [
         {"role": item["role"], "content": item["content"]}
@@ -133,16 +185,19 @@ def build_ai_messages(
     ]
     trimmed_history = history_messages[-20:]
 
-    return [
+    messages = [
         {"role": "system", "content": SYSTEM_INSTRUCTIONS},
         {
             "role": "system",
             "content": "Current kanban board JSON:\n"
             + json.dumps(kanban_state, separators=(",", ":"), ensure_ascii=True),
         },
-        *trimmed_history,
-        {"role": "user", "content": user_message.strip()},
     ]
+    if require_mutation_updates:
+        messages.append({"role": "system", "content": MUTATION_RETRY_SYSTEM_INSTRUCTIONS})
+    messages.extend(trimmed_history)
+    messages.append({"role": "user", "content": user_message.strip()})
+    return messages
 
 
 async def generate_structured_chat_response(
@@ -150,26 +205,43 @@ async def generate_structured_chat_response(
     kanban_state: list[dict[str, Any]],
     conversation_history: list[dict[str, str]],
     user_message: str,
+    require_mutation_updates: bool = False,
 ) -> dict[str, Any]:
-    messages = build_ai_messages(kanban_state, conversation_history, user_message)
+    response_format = {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "kanban_chat_output",
+            "strict": True,
+            "schema": get_structured_output_schema(),
+        },
+    }
+    messages = build_ai_messages(
+        kanban_state,
+        conversation_history,
+        user_message,
+        require_mutation_updates=require_mutation_updates,
+    )
     response = await client.chat(
         messages=messages,
-        response_format={
-            "type": "json_schema",
-            "json_schema": {
-                "name": "kanban_chat_output",
-                "strict": True,
-                "schema": get_structured_output_schema(),
-            },
-        },
+        response_format=response_format,
         temperature=0,
     )
-    parsed = parse_structured_ai_output(response["response"])
     raw = response.get("raw") if isinstance(response, dict) else None
-    usage = raw.get("usage") if isinstance(raw, dict) else None
-    total_tokens = usage.get("total_tokens") if isinstance(usage, dict) else 0
-    if not isinstance(total_tokens, int) or total_tokens < 0:
-        total_tokens = 0
+    total_tokens = _extract_total_tokens(raw)
+
+    try:
+        parsed = parse_structured_ai_output(response["response"])
+    except AIHandlerError:
+        repaired = await client.chat(
+            messages=_build_repair_messages(response.get("response", "")),
+            response_format=response_format,
+            temperature=0,
+        )
+        repaired_raw = repaired.get("raw") if isinstance(repaired, dict) else None
+        total_tokens += _extract_total_tokens(repaired_raw)
+        parsed = parse_structured_ai_output(repaired["response"])
+        raw = {"initial": raw, "repair": repaired_raw}
+        response = repaired
 
     return {
         "parsed": parsed,
@@ -201,7 +273,9 @@ def apply_kanban_updates(
             raise AIHandlerError(f"Unsupported AI action '{action}'.")
 
         if action == "create_card":
-            column_key = _required_text(update.target.columnId, "target.columnId")
+            column_key = _normalize_column_key(
+                _required_text(update.target.columnId, "target.columnId")
+            )
             column = get_column_for_user(db, user.id, column_key)
             if column is None:
                 raise AIHandlerError(f"Column '{column_key}' does not exist for this user.")
@@ -267,7 +341,9 @@ def apply_kanban_updates(
             continue
 
         if action == "rename_column":
-            column_key = _required_text(update.target.columnId, "target.columnId")
+            column_key = _normalize_column_key(
+                _required_text(update.target.columnId, "target.columnId")
+            )
             column = get_column_for_user(db, user.id, column_key)
             if column is None:
                 raise AIHandlerError(f"Column '{column_key}' does not exist for this user.")
@@ -284,7 +360,9 @@ def apply_kanban_updates(
 
         if action == "move_card":
             card_id = _required_text(update.target.cardId, "target.cardId")
-            to_column_key = _required_text(update.data.toColumnId, "data.toColumnId")
+            to_column_key = _normalize_column_key(
+                _required_text(update.data.toColumnId, "data.toColumnId")
+            )
             to_column = get_column_for_user(db, user.id, to_column_key)
             if to_column is None:
                 raise AIHandlerError(f"Column '{to_column_key}' does not exist for this user.")
@@ -354,6 +432,28 @@ def now_utc_naive() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
+def user_message_requests_kanban_updates(user_message: str) -> bool:
+    text = user_message.strip()
+    if not text:
+        return False
+    return bool(
+        MUTATION_INTENT_VERB_PATTERN.search(text)
+        and MUTATION_TARGET_PATTERN.search(text)
+    )
+
+
+def assistant_response_claims_board_changes(assistant_response: str) -> bool:
+    text = assistant_response.strip()
+    if not text:
+        return False
+    if NO_CHANGE_PATTERN.search(text):
+        return False
+    return bool(
+        CHANGE_CLAIM_VERB_PATTERN.search(text)
+        and MUTATION_TARGET_PATTERN.search(text)
+    )
+
+
 def _required_text(value: str | None, field_name: str) -> str:
     if value is None:
         raise AIHandlerError(f"Missing required field '{field_name}'.")
@@ -376,3 +476,60 @@ def _extract_json_object(text: str) -> str | None:
     if start < 0 or end < 0 or end <= start:
         return None
     return text[start : end + 1]
+
+
+def _extract_total_tokens(raw: Any) -> int:
+    usage = raw.get("usage") if isinstance(raw, dict) else None
+    total_tokens = usage.get("total_tokens") if isinstance(usage, dict) else 0
+    if not isinstance(total_tokens, int) or total_tokens < 0:
+        return 0
+    return total_tokens
+
+
+def _build_repair_messages(raw_text: str) -> list[dict[str, str]]:
+    schema = json.dumps(get_structured_output_schema(), separators=(",", ":"))
+    return [
+        {"role": "system", "content": REPAIR_SYSTEM_INSTRUCTIONS},
+        {
+            "role": "user",
+            "content": "Repair this output so it matches the schema exactly.\n"
+            + "Schema:\n"
+            + schema
+            + "\nMalformed output:\n"
+            + raw_text,
+        },
+    ]
+
+
+def _iter_json_candidates(text: str) -> list[str]:
+    candidates: list[str] = [text]
+
+    fenced_matches = re.findall(r"```(?:json)?\s*([\s\S]*?)```", text, flags=re.IGNORECASE)
+    candidates.extend(match.strip() for match in fenced_matches if match.strip())
+
+    extracted = _extract_json_object(text)
+    if extracted is not None:
+        candidates.append(extracted)
+
+    unique_candidates: list[str] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        unique_candidates.append(candidate)
+    return unique_candidates
+
+
+def _sanitize_json_text(text: str) -> str:
+    sanitized = text.strip()
+    sanitized = sanitized.replace("\ufeff", "")
+    sanitized = sanitized.replace("“", '"').replace("”", '"')
+    sanitized = sanitized.replace("’", "'")
+    sanitized = re.sub(r",\s*([}\]])", r"\1", sanitized)
+    return sanitized
+
+
+def _normalize_column_key(value: str) -> str:
+    normalized = " ".join(value.lower().strip().replace("-", " ").split())
+    return COLUMN_KEY_ALIASES.get(normalized, normalized)

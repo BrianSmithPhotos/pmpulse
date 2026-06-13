@@ -2,7 +2,13 @@ import json
 
 import pytest
 
-from ai_handler import AIHandlerError, build_ai_messages, parse_structured_ai_output
+from ai_handler import (
+    AIHandlerError,
+    assistant_response_claims_board_changes,
+    build_ai_messages,
+    parse_structured_ai_output,
+    user_message_requests_kanban_updates,
+)
 
 
 def test_parse_structured_output_valid_json():
@@ -46,6 +52,19 @@ def test_parse_structured_output_rejects_invalid():
         parse_structured_ai_output("not valid json")
 
 
+def test_parse_structured_output_handles_trailing_commas():
+    parsed = parse_structured_ai_output(
+        """
+        {
+          "user_response": "Done",
+          "kanban_updates": [],
+        }
+        """
+    )
+    assert parsed.user_response == "Done"
+    assert parsed.kanban_updates == []
+
+
 def test_build_ai_messages_includes_history_and_state():
     messages = build_ai_messages(
         kanban_state=[{"id": "backlog", "name": "Backlog", "cards": []}],
@@ -65,3 +84,19 @@ def test_build_ai_messages_includes_history_and_state():
         for message in messages
     )
     assert messages[-1] == {"role": "user", "content": "What should I do next?"}
+
+
+def test_user_message_requests_kanban_updates():
+    assert user_message_requests_kanban_updates("Create a card in To Do")
+    assert user_message_requests_kanban_updates("Please move this to done")
+    assert not user_message_requests_kanban_updates("Please update the summary text")
+    assert not user_message_requests_kanban_updates("What should I focus on next?")
+
+
+def test_assistant_response_claims_board_changes():
+    assert assistant_response_claims_board_changes("I moved the card to Done.")
+    assert assistant_response_claims_board_changes("I renamed the column.")
+    assert not assistant_response_claims_board_changes("No changes were applied.")
+    assert not assistant_response_claims_board_changes(
+        "I need the card name before I can create it."
+    )

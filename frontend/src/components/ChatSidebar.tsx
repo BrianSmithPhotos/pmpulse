@@ -23,6 +23,7 @@ export function ChatSidebar({ username, onApplyKanbanUpdates }: ChatSidebarProps
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [lastFailedMessage, setLastFailedMessage] = useState("");
   const [isCollapsed, setIsCollapsed] = useState(false);
   const listEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -70,9 +71,7 @@ export function ChatSidebar({ username, onApplyKanbanUpdates }: ChatSidebarProps
     return Boolean(draft.trim()) && !sending;
   }, [draft, sending]);
 
-  const handleSend = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const userMessage = draft.trim();
+  const sendMessage = async (userMessage: string) => {
     if (!userMessage || sending) {
       return;
     }
@@ -86,6 +85,7 @@ export function ChatSidebar({ username, onApplyKanbanUpdates }: ChatSidebarProps
     setDraft("");
     setSending(true);
     setError("");
+    setLastFailedMessage("");
     setMessages((previous) => [...previous, optimisticUserMessage]);
 
     try {
@@ -104,9 +104,23 @@ export function ChatSidebar({ username, onApplyKanbanUpdates }: ChatSidebarProps
       setError(
         sendError instanceof Error ? sendError.message : "Could not send message.",
       );
+      setLastFailedMessage(userMessage);
     } finally {
       setSending(false);
     }
+  };
+
+  const handleSend = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const userMessage = draft.trim();
+    await sendMessage(userMessage);
+  };
+
+  const handleRetry = async () => {
+    if (!lastFailedMessage || sending) {
+      return;
+    }
+    await sendMessage(lastFailedMessage);
   };
 
   const handleClear = async () => {
@@ -173,9 +187,24 @@ export function ChatSidebar({ username, onApplyKanbanUpdates }: ChatSidebarProps
           </section>
 
           {error ? (
-            <p className="chatError" role="alert" data-testid="chat-error">
-              {error}
-            </p>
+            <div className="chatErrorRow">
+              <p className="chatError" role="alert" data-testid="chat-error">
+                {error}
+              </p>
+              {lastFailedMessage ? (
+                <button
+                  type="button"
+                  className="secondaryButton"
+                  data-testid="chat-retry"
+                  onClick={() => {
+                    void handleRetry();
+                  }}
+                  disabled={sending}
+                >
+                  Retry
+                </button>
+              ) : null}
+            </div>
           ) : null}
 
           <form className="chatComposer" onSubmit={(event) => void handleSend(event)}>

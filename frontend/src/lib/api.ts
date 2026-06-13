@@ -59,6 +59,7 @@ type ApiRequestOptions = {
   body?: unknown;
   retries?: number;
   retryOnServerError?: boolean;
+  timeoutMs?: number;
 };
 
 type CreateCardResponse = {
@@ -116,10 +117,21 @@ function wait(ms: number): Promise<void> {
 
 async function apiRequest<T>(
   path: string,
-  { method = "GET", username, body, retries = 0, retryOnServerError = false }: ApiRequestOptions,
+  {
+    method = "GET",
+    username,
+    body,
+    retries = 0,
+    retryOnServerError = false,
+    timeoutMs = 0,
+  }: ApiRequestOptions,
 ): Promise<T> {
   let attempt = 0;
   while (true) {
+    const canAbort = typeof AbortController !== "undefined" && timeoutMs > 0;
+    const controller = canAbort ? new AbortController() : null;
+    const timeoutId =
+      controller !== null ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       const response = await fetch(`${API_BASE_URL}${path}`, {
         method,
@@ -128,8 +140,12 @@ async function apiRequest<T>(
           "Content-Type": "application/json",
           "x-user": username,
         },
+        signal: controller?.signal,
         body: body ? JSON.stringify(body) : undefined,
       });
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
 
       const hasJsonBody = response.headers.get("content-type")?.includes("application/json");
       const payload = hasJsonBody ? await response.json() : null;
@@ -152,8 +168,14 @@ async function apiRequest<T>(
 
       return (payload ?? {}) as T;
     } catch (error) {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
       if (error instanceof ApiError) {
         throw error;
+      }
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new ApiError("Request timed out while contacting the backend.", 0);
       }
 
       if (attempt < retries) {
@@ -239,6 +261,7 @@ export async function sendChatMessage(
     method: "POST",
     username,
     body: { user_message: userMessage },
+    timeoutMs: 45000,
   });
 }
 
