@@ -64,16 +64,21 @@ class OpenRouterClient:
         self.timeout_seconds = timeout_seconds
         self.transport = transport
 
-    async def ask(self, prompt: str) -> dict[str, Any]:
-        cleaned_prompt = prompt.strip()
-        if not cleaned_prompt:
-            raise OpenRouterResponseError("Prompt cannot be empty.")
-
+    async def chat(
+        self,
+        messages: list[dict[str, str]],
+        response_format: dict[str, Any] | None = None,
+        temperature: float = 0,
+    ) -> dict[str, Any]:
+        if not messages:
+            raise OpenRouterResponseError("Messages cannot be empty.")
         payload = {
             "model": self.model,
-            "messages": [{"role": "user", "content": cleaned_prompt}],
-            "temperature": 0,
+            "messages": messages,
+            "temperature": temperature,
         }
+        if response_format is not None:
+            payload["response_format"] = response_format
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -121,6 +126,12 @@ class OpenRouterClient:
             len(answer),
         )
         return {"response": answer, "model": final_model, "raw": data}
+
+    async def ask(self, prompt: str) -> dict[str, Any]:
+        cleaned_prompt = prompt.strip()
+        if not cleaned_prompt:
+            raise OpenRouterResponseError("Prompt cannot be empty.")
+        return await self.chat(messages=[{"role": "user", "content": cleaned_prompt}])
 
 
 def _extract_error_message(response: httpx.Response) -> str:

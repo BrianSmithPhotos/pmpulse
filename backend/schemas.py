@@ -18,3 +18,7 @@ class RenameColumnRequest(BaseModel):
 class MoveCardRequest(BaseModel):
     toColumnId: str = Field(min_length=1)
     toIndex: int = Field(ge=0)
+
+
+class ChatRequest(BaseModel):
+    user_message: str = Field(min_length=1)

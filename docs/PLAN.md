@@ -297,7 +297,7 @@ pytest tests/test_openrouter.py -v
 **Goal**: Extend backend to always call AI with Kanban state + user question + conversation history. AI returns structured outputs with user response and optional Kanban updates.
 
 ### Substeps
-- [ ] Define AI structured output schema in `docs/AI_SCHEMA.md`:
+- [x] Define AI structured output schema in `docs/AI_SCHEMA.md`:
   ```json
   {
     "user_response": "string (required)",
@@ -310,34 +310,34 @@ pytest tests/test_openrouter.py -v
     ]
   }
   ```
-- [ ] Create `backend/ai_handler.py` to:
+- [x] Create `backend/ai_handler.py` to:
   - Format Kanban state as JSON
   - Include user's question and conversation history
   - Call OpenRouter with structured output format
   - Parse and validate response
-- [ ] Implement `POST /api/chat` endpoint:
+- [x] Implement `POST /api/chat` endpoint:
   - Accept `{ "user_message": string }`
   - Retrieve current Kanban and conversation history
   - Call AI handler
   - Store message in conversation history
   - Apply any Kanban updates from AI
   - Return `{ "ai_response": string, "kanban_updates": [] }`
-- [ ] Add database tables for conversation storage
-- [ ] Write comprehensive tests:
+- [x] Add database tables for conversation storage
+- [x] Write comprehensive tests:
   - Test AI response parsing
   - Test Kanban update application
   - Test conversation history persistence
   - Test edge cases (invalid AI output, network errors)
 
 ### Success Criteria
-- [ ] `POST /api/chat` endpoint works end-to-end
-- [ ] AI receives full Kanban context + conversation history
-- [ ] AI can respond to user queries about the board
-- [ ] Structured output is correctly parsed and validated
-- [ ] Any Kanban updates from AI are applied to database
-- [ ] Conversation history is persisted
-- [ ] Error handling for malformed AI responses
-- [ ] All tests pass (unit, integration, E2E)
+- [x] `POST /api/chat` endpoint works end-to-end
+- [x] AI receives full Kanban context + conversation history
+- [x] AI can respond to user queries about the board
+- [x] Structured output is correctly parsed and validated
+- [x] Any Kanban updates from AI are applied to database
+- [x] Conversation history is persisted
+- [x] Error handling for malformed AI responses
+- [x] All tests pass (unit, integration, E2E)
 
 ### Tests
 ```bash
@@ -345,7 +345,7 @@ curl -X POST http://localhost:8000/api/chat \
   -H "Content-Type: application/json" \
   -d '{"user_message": "Create a card called Test in Backlog"}'
 
-pytest tests/test_ai_integration.py -v  # AI response parsing and Kanban updates
+pytest tests/test_ai_handler.py tests/test_chat_api.py -v  # parsing, updates, persistence, edge cases
 npm run test:e2e  # E2E tests: chat triggers AI, board updates if AI decides
 ```
 
