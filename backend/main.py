@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -19,18 +18,21 @@ async def echo(data: dict):
 # Serve static files from frontend build
 static_dir = Path(__file__).parent / "static"
 if static_dir.exists():
-    # Mount /static for JS/CSS/images
-    if (static_dir / "static").exists():
-        app.mount("/static", StaticFiles(directory=static_dir / "static"), name="static")
-    
-    # Catch-all route for SPA: serve index.html
+    if (static_dir / "_next").exists():
+        app.mount("/_next", StaticFiles(directory=static_dir / "_next"), name="next")
+
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        # Don't serve SPA for API routes
         if full_path.startswith("api/"):
             return JSONResponse({"detail": "Not Found"}, status_code=404)
-        
+
         index_path = static_dir / "index.html"
+        if full_path:
+            requested_path = (static_dir / full_path).resolve()
+            static_root = static_dir.resolve()
+            if static_root in requested_path.parents and requested_path.is_file():
+                return FileResponse(requested_path)
+
         if index_path.exists():
             return FileResponse(index_path)
         return JSONResponse({"detail": "Not Found"}, status_code=404)

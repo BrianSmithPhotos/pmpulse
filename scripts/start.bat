@@ -11,17 +11,17 @@ if exist .env (
 )
 
 REM Build frontend if it hasn't been built
-if not exist "frontend\.next" (
+if not exist "frontend\out" (
     echo Building frontend...
     cd frontend
     call npm ci
     call npm run build
     cd ..
-    
-    if not exist "backend\static" mkdir backend\static
-    xcopy "frontend\.next\static\*" "backend\static\" /s /y 2>nul
-    xcopy "frontend\public\*" "backend\static\" /s /y 2>nul
 )
+
+if exist "backend\static" rmdir /s /q "backend\static"
+mkdir "backend\static"
+xcopy "frontend\out\*" "backend\static\" /s /e /y >nul
 
 REM Start Docker Compose
 call docker-compose up --build
